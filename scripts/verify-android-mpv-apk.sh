@@ -31,8 +31,10 @@ if ! grep -qE '^(arm64-v8a|armeabi-v7a)$' <<<"$abis"; then
       missing=1
     fi
   done
-  if printf '%s\n' "$listing" | grep -q '^assets/mpv-libs/'; then
-    echo "ERROR: non-ARM APK must not ship assets/mpv-libs/" >&2
+  # assets/mpv-libs 只允许保留 Vulkan stub（libvulkan.so），不允许任何 libmpv/ffmpeg。
+  if printf '%s\n' "$listing" | grep '^assets/mpv-libs/' | grep -v '/libvulkan\.so$' | grep -q .; then
+    echo "ERROR: non-ARM APK ships MPV native libs under assets/mpv-libs/:" >&2
+    printf '%s\n' "$listing" | grep '^assets/mpv-libs/' | grep -v '/libvulkan\.so$' >&2
     missing=1
   fi
   if [[ "$missing" != 0 ]]; then
