@@ -231,6 +231,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
   bool _loading = true;
   int _flagIdx = 0;
   int _epIdx = -1;
+  /// 源支持的画质档位（CatVod urls[] → 引擎 qualities.names）。
+  List<String> _qualNames = const [];
+  int _qualIdx = 0;
   /// 全屏页在父 setState 下更新；保留 GlobalKey 仅供自动切集动画。
   final GlobalKey<DetailFullscreenPageState> _fsPageKey = GlobalKey<DetailFullscreenPageState>();
   /// 抖音式上下滑：稳定视频层与全屏控件共用位移。
@@ -2229,6 +2232,31 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     return localEngine;
   }
 
+  /// 源给了多档画质（CatVod urls[]）就记下来，全屏播控里出「画质」按钮。
+  void _syncQualityOptions(Map<String, dynamic> data) {
+    var names = const <String>[];
+    final raw = data['qualities'];
+    if (raw is Map) {
+      final n = raw['names'];
+      if (n is List) {
+        names = n
+            .map((e) => '${e ?? ''}'.trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false);
+      }
+    }
+    if (names.length <= 1) names = const <String>[];
+    void commit() {
+      _qualNames = names;
+      if (_qualIdx >= names.length) _qualIdx = 0;
+    }
+    if (!mounted) {
+      commit();
+      return;
+    }
+    setState(commit);
+  }
+
   Future<void> _playAt(int epIdx, {bool fullscreen = false}) async {
     if (_leaving) return;
     final d = _detail;
@@ -2238,6 +2266,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     if (epIdx < 0 || epIdx >= eps.length) return;
     final ep = eps[epIdx];
     final prevEpIdx = _epIdx;
+    // 换集重选回第一档，不把上一集的档位带过来。
+    if (prevEpIdx != epIdx) _qualIdx = 0;
     final prevEpName = (prevEpIdx >= 0 && prevEpIdx != epIdx) ? (_currentEpisodeName() ?? '') : '';
     final flushPos = prevEpName.isNotEmpty ? _playback.position.inMilliseconds : 0;
     final flushDur = prevEpName.isNotEmpty ? _playback.duration.inMilliseconds : 0;
@@ -2318,6 +2348,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
               site: _detailSite(),
               id: _detailId(),
               flag: flag.flag,
+              qual: _qualIdx,
             );
       }
 
@@ -2335,6 +2366,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
         data = await fetchPlay();
       }
       if (serial != _playAtSerial || !mounted) return;
+      _syncQualityOptions(data);
       final apiBase = ref.read(apiProvider).baseUrl;
       var playUrl = kotvRewriteEngineLocalUrl(
         '${data['url'] ?? ''}',
@@ -3187,6 +3219,13 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
         title: title,
         episodes: eps.map((e) => e.name).toList(),
         epIdx: epIdx,
+        qualities: _qualNames,
+        qualIdx: _qualIdx,
+        onPickQuality: (i) {
+          if (!mounted || i == _qualIdx) return;
+          setState(() => _qualIdx = i);
+          unawaited(_playAt(_epIdx));
+        },
         playUrl: _playUrl,
         decodeMode: _decodeMode,
         renderMode: _renderMode,
@@ -4029,29 +4068,38 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     );
 
     Widget videoPane({required bool expand}) {
-      return Container(
-        decoration: BoxDecoration(
-          color: const Color(0xEE0A0A12),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        padding: const EdgeInsets.all(8),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          // 画面 ExcludeFocus + 原生 PlatformView 关焦点；控件靠 TvFocus 参与全局遍历。
-          child: expand
-              ? Column(
-                  children: [
-                    Expanded(child: _videoStage(interactive: true)),
-                    if (_playUrl.isNotEmpty) _inlineChrome(),
-                  ],
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AspectRatio(aspectRatio: 16 / 9, child: _videoStage(interactive: true)),
-                    if (_playUrl.isNotEmpty) _inlineChrome(),
-                  ],
-                ),
+      // 小屏：整块播放器就是「一」个焦点目标（跟影视 App 一样），方向键选中整块、回车进全屏；
+      // 播放器内部那排按键不再抢焦点，免得选择框落在停止/全屏这些小按钮上。
+      // 全屏才需要按键——全屏页由 VodFullscreenChrome 负责焦点。
+      return TvFocus(
+        borderRadius: 14,
+        onPressed: () => unawaited(_enterFullscreen(KotvDesktopFullscreenKind.display)),
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xEE0A0A12),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          padding: const EdgeInsets.all(8),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            // 画面 ExcludeFocus + 原生 PlatformView 关焦点；控件靠 TvFocus 参与全局遍历。
+            child: expand
+                ? Column(
+                    children: [
+                      Expanded(child: _videoStage(interactive: true)),
+                      if (_playUrl.isNotEmpty)
+                        ExcludeFocus(excluding: true, child: _inlineChrome()),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AspectRatio(aspectRatio: 16 / 9, child: _videoStage(interactive: true)),
+                      if (_playUrl.isNotEmpty)
+                        ExcludeFocus(excluding: true, child: _inlineChrome()),
+                    ],
+                  ),
+          ),
         ),
       );
     }

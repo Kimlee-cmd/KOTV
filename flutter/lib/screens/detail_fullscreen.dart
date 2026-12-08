@@ -95,6 +95,9 @@ class DetailFullscreenPage extends StatefulWidget {
     this.openingSec = 0,
     this.endingSec = 0,
     this.onOffsetsChanged,
+    this.qualities = const [],
+    this.qualIdx = 0,
+    this.onPickQuality,
     this.desktopFullscreen = KotvDesktopFullscreenKind.window,
     this.externalVideo = false,
     this.swipeOffset,
@@ -181,6 +184,10 @@ class DetailFullscreenPage extends StatefulWidget {
   final int openingSec;
   final int endingSec;
   final void Function(int openingSec, int endingSec)? onOffsetsChanged;
+  /// 源给的画质档位名；多于 1 档时全屏播控出「画质」按钮。
+  final List<String> qualities;
+  final int qualIdx;
+  final ValueChanged<int>? onPickQuality;
   /// PC：铺满当前窗口 / 占满整块屏幕；移动端忽略。
   final KotvDesktopFullscreenKind desktopFullscreen;
 
@@ -1016,6 +1023,9 @@ class DetailFullscreenPageState extends State<DetailFullscreenPage>
       onBump: _bumpChrome,
       onHoldChanged: _onChromeHoldChanged,
       onEpisodesAutoClosed: _onEpisodesAutoClosed,
+      qualities: widget.qualities,
+      qualIdx: widget.qualIdx,
+      onPickQuality: widget.onPickQuality,
       episodes: widget.episodes,
       epIdx: _epIdx,
       aspect: _aspect,

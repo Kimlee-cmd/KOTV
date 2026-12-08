@@ -719,6 +719,9 @@ class VodFullscreenChrome extends StatefulWidget {
     this.endingSec = 0,
     this.onOffsetsChanged,
     this.onEpisodesAutoClosed,
+    this.qualities = const [],
+    this.qualIdx = 0,
+    this.onPickQuality,
   });
 
   final KotvPlayback player;
@@ -778,6 +781,11 @@ class VodFullscreenChrome extends StatefulWidget {
   final int openingSec;
   final int endingSec;
   final void Function(int openingSec, int endingSec)? onOffsetsChanged;
+  /// 当前源给的画质档位名（CatVod urls[] 的 name，如 原画/1080P/720P），多于 1 档才出「画质」按钮。
+  final List<String> qualities;
+  final int qualIdx;
+  /// 选了别的档位：父页记下索引后重新解析起播。
+  final ValueChanged<int>? onPickQuality;
 
   @override
   State<VodFullscreenChrome> createState() => VodFullscreenChromeState();
@@ -1425,6 +1433,30 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
       }
     }());
     widget.onBump();
+  }
+
+  Future<void> _showQualitySheet() async {
+    widget.onBump();
+    final names = widget.qualities;
+    final cur = widget.qualIdx.clamp(0, names.isEmpty ? 0 : names.length - 1);
+    final rows = <Widget>[
+      for (var i = 0; i < names.length; i++)
+        _chromeSelectRow(
+          icon: i == cur ? Icons.check_rounded : Icons.hd_outlined,
+          label: names[i],
+          selected: i == cur,
+          onTap: () async {
+            Navigator.pop(context);
+            if (i != cur) widget.onPickQuality?.call(i);
+          },
+        ),
+      if (names.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Text('该源只有一个画质', style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 15)),
+        ),
+    ];
+    await _showChromeListSheet(title: '画质', subtitle: '切档后重新解析起播', children: rows);
   }
 
   Widget _chromeSheetFrame(
@@ -2495,6 +2527,15 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                   scrollDirection: Axis.horizontal,
                                   child: Row(
                                     children: [
+                                      if (widget.qualities.length > 1)
+                                        _IconAct(
+                                          icon: Icons.hd_outlined,
+                                          tip: '画质（${widget.qualities[widget.qualIdx.clamp(0, widget.qualities.length - 1)]}）',
+                                          size: land ? 32.0 : 40.0,
+                                          scrollIntoView: true,
+                                          focusNode: _iconNodes.of('quality'),
+                                          onTap: () => _showQualitySheet(),
+                                        ),
                                       _IconAct(icon: Icons.skip_previous, tip: '上一集', size: land ? 32.0 : 40.0, scrollIntoView: true, focusNode: _iconNodes.of('prev'), onTap: () {
                                         widget.onPrev?.call();
                                         widget.onBump();
