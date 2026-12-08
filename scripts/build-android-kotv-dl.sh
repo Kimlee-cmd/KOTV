@@ -16,6 +16,7 @@ fi
 case "$OUT_ABI" in
   arm64-v8a) TRIPLE=aarch64-linux-android; API=24 ;;
   armeabi-v7a) TRIPLE=armv7a-linux-androideabi; API=24 ;;
+  x86_64) TRIPLE=x86_64-linux-android; API=24 ;;
   *) echo "unsupported abi $OUT_ABI" >&2; exit 1 ;;
 esac
 PREBUILT="$(echo "$NDK"/toolchains/llvm/prebuilt/*)"
