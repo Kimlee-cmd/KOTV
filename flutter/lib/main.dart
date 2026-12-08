@@ -130,12 +130,13 @@ Future<void> main() async {
       final tv = await const MethodChannel('kotv_android').invokeMethod<bool>('isTelevision');
       // 预览包（--dart-define=KOTV_UI_PREVIEW=true）在模拟器/手机上也按电视布局排版。
       KotvLayout.television = tv == true || kotvUiPreview;
-      if (KotvLayout.television) {
-        await SystemChrome.setPreferredOrientations(const [
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight,
-        ]);
-      }
+      // 安卓端（电视/模拟器/桌面版替代）一律锁横屏，和桌面版窗口形态一致；
+      // 不再依赖系统电视标记，手机竖屏也不转回去。
+      KotvLayout.androidLockLandscape = true;
+      await SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
     } catch (_) {}
     try {
       final ua = await const MethodChannel('kotv_exo').invokeMethod<String>('playUserAgent');

@@ -63,6 +63,10 @@ class KotvLayout {
   /// 不表示面板是 720P、1080P、2K、4K 或 8K。
   static bool television = false;
 
+  /// 安卓端恒横屏（电视/模拟器/桌面版替代形态）。
+  /// 桌面版是横屏窗口，安卓端不再跟随手机竖屏，避免竖着播。
+  static bool androidLockLandscape = false;
+
   /// 竖屏且宽度偏窄 → 普通 App 式底部菜单。
   static bool useBottomNav(BuildContext context) {
     if (television) return false;

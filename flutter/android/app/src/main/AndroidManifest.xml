@@ -50,6 +50,7 @@
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize"
             android:enableOnBackInvokedCallback="false"
+            android:screenOrientation="landscape"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true">
             <meta-data
@@ -71,6 +72,7 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@style/KotvJarSessionTheme"
+            android:screenOrientation="landscape"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true" />
         <meta-data

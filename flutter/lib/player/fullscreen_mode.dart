@@ -73,6 +73,10 @@ const _phoneOrientations = <DeviceOrientation>[
 /// 手机恢复可横可竖。全屏里临时锁过方向后必须走这里，否则回首页也转不了。
 Future<void> kotvRestorePhoneOrientations() async {
   if (kIsWeb || kotvIsDesktop() || KotvLayout.television) return;
+  if (KotvLayout.androidLockLandscape) {
+    await kotvForceLandscape();
+    return;
+  }
   try {
     await SystemChrome.setPreferredOrientations(_phoneOrientations);
   } catch (_) {}
@@ -107,6 +111,11 @@ Future<void> kotvExitSystemFullscreen({required bool wasDisplayFullscreen}) asyn
 }
 
 Future<void> kotvLockPortrait() async {
+  // 安卓端恒横屏（与桌面版一致），竖屏片也横着播，不把界面转回竖屏。
+  if (KotvLayout.androidLockLandscape) {
+    await kotvForceLandscape();
+    return;
+  }
   try {
     await SystemChrome.setPreferredOrientations(const [
       DeviceOrientation.portraitUp,
