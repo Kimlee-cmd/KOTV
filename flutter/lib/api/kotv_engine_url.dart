@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// 本机引擎默认端口（与 Go `localproxy.DefaultPort` 一致）。
-const kotvDefaultEnginePort = 9978;
+/// 避开 9978：FongMi 的本地服务从 9978 起向上扫到 9998，同机会抢端口。19978 在其扫描区间之外。
+const kotvDefaultEnginePort = 19978;
 
 /// 引擎因 [kotvDefaultEnginePort] 被别的程序占着而退出时的退出码；引擎（Go）与安卓引擎服务用同一个数。
 const kotvEnginePortInUseExit = 98;
@@ -13,7 +14,11 @@ const kotvClientVersion = '0.3.0';
 const kotvProtocolVersion = 1;
 
 /// 安卓 Spider 侧车端口（与 Go `localproxy.DefaultBridgePort` 一致；≠ 引擎端口）。
-const kotvDefaultSpiderBridgePort = 9979;
+const kotvDefaultSpiderBridgePort = 19979;
+
+/// 历史默认端口（现已让给 FongMi）。仅用于把老配置里的本机地址迁到新端口。
+const kotvLegacyEnginePort = 9978;
+const kotvLegacySpiderBridgePort = 9979;
 
 /// 本机引擎默认地址（无 client.json / 无有效远端地址时使用）。
 const kotvDefaultLocalEngineBaseUrl = 'http://127.0.0.1:$kotvDefaultEnginePort';
@@ -89,6 +94,15 @@ String kotvEffectiveEngineBaseUrl(String raw) {
   }
   if (!u.hasPort && scheme == 'http') {
     return u.replace(port: kotvDefaultEnginePort).toString();
+  }
+  // 老版本把本机地址写成了 9978 / 9979；这两个端口现在让给 FongMi，升级后自动迁到新端口。
+  if (u.hasPort && _isLoopbackHost(u.host)) {
+    if (u.port == kotvLegacyEnginePort) {
+      return u.replace(port: kotvDefaultEnginePort).toString();
+    }
+    if (u.port == kotvLegacySpiderBridgePort) {
+      return u.replace(port: kotvDefaultSpiderBridgePort).toString();
+    }
   }
   return n;
 }

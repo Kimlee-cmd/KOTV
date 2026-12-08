@@ -16,6 +16,33 @@ if [[ -z "$abis" ]]; then
   exit 1
 fi
 
+# 模拟器 x86_64 包：FongMi media3 没有 x86_64 的 libmpv/libffmpeg，只要求引擎 + kotv_dl。
+if ! grep -qE '^(arm64-v8a|armeabi-v7a)$' <<<"$abis"; then
+  missing=0
+  for abi in $abis; do
+    for so in libkotv_engine.so libkotv_dl.so; do
+      if ! grep -qxF "lib/${abi}/${so}" <<<"$listing"; then
+        echo "MISSING in APK: lib/${abi}/${so}" >&2
+        missing=1
+      fi
+    done
+    if grep -qxF "lib/${abi}/libvulkan.so" <<<"$listing"; then
+      echo "ERROR: APK must not contain lib/${abi}/libvulkan.so (stub steals system Vulkan)" >&2
+      missing=1
+    fi
+  done
+  if printf '%s\n' "$listing" | grep -q '^assets/mpv-libs/'; then
+    echo "ERROR: non-ARM APK must not ship assets/mpv-libs/" >&2
+    missing=1
+  fi
+  if [[ "$missing" != 0 ]]; then
+    exit 1
+  fi
+  echo "ok: non-ARM APK (no MPV libs by design; Exo only) — abis: $(echo "$abis" | tr '\n' ' ')"
+  unzip -l "$APK" | awk '/libkotv_engine|libkotv_dl|libvulkan/ {print $1, $4}' | head -20
+  exit 0
+fi
+
 need=()
 while IFS= read -r abi; do
   [[ -n "$abi" ]] || continue

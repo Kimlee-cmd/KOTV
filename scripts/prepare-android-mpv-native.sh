@@ -16,12 +16,31 @@ FFMPEG_AAR="$MAVEN/androidx/media3/media3-decoder-ffmpeg/${KOTV_MEDIA3_MPV_VER}/
 
 echo "==> prepare Android MPV helpers (Vulkan stub + kotv_dl + mpvplayer libc++ + decoder-ffmpeg libav*)"
 
-for aar in "$MPV_AAR" "$FFMPEG_AAR"; do
-  if [[ ! -f "$aar" ]]; then
-    echo "ERROR: missing $aar (run scripts/fetch-android-exo-av3a.sh / build-fongmi-media3.sh)" >&2
-    exit 1
+# KOTV_ANDROID_ABIS 为本次要准备的 ABI 列表；默认手机/电视双架构。
+# x86_64（安卓模拟器）没有 FongMi media3 的 libmpv/libffmpeg，只准备 stub + kotv_dl。
+ABIS="${KOTV_ANDROID_ABIS:-arm64-v8a armeabi-v7a}"
+has_mpv_abi() {
+  case "$1" in
+    arm64-v8a|armeabi-v7a) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+need_mpv_aar=0
+for abi in $ABIS; do
+  if has_mpv_abi "$abi"; then
+    need_mpv_aar=1
   fi
 done
+
+if [[ "$need_mpv_aar" == "1" ]]; then
+  for aar in "$MPV_AAR" "$FFMPEG_AAR"; do
+    if [[ ! -f "$aar" ]]; then
+      echo "ERROR: missing $aar (run scripts/fetch-android-exo-av3a.sh / build-fongmi-media3.sh)" >&2
+      exit 1
+    fi
+  done
+fi
 
 extract_aar_so() {
   local aar="$1"
@@ -68,12 +87,16 @@ install_decoder_ffmpeg_libav() {
   echo "  ok $abi: jniLibs/libffmpeg.so from media3-decoder-ffmpeg ($(wc -c <"$jni/libffmpeg.so" | tr -d ' ') bytes merged ffmpeg)"
 }
 
-for abi in arm64-v8a armeabi-v7a; do
+for abi in $ABIS; do
   echo "==> native stubs: $abi"
   "$ROOT/scripts/build-android-libvulkan-stub.sh" "$abi"
   "$ROOT/scripts/build-android-kotv-dl.sh" "$abi"
-  install_mpvplayer_libcxx "$abi"
-  install_decoder_ffmpeg_libav "$abi"
+  if has_mpv_abi "$abi"; then
+    install_mpvplayer_libcxx "$abi"
+    install_decoder_ffmpeg_libav "$abi"
+  else
+    echo "  note $abi: FongMi media3 未提供该 ABI 的 libmpv/libffmpeg，跳过 MPV 原生库（仅 Exo）"
+  fi
 done
 
 strip_assets_keep_vulkan_stub() {
@@ -109,7 +132,7 @@ purge_legacy_mpv_jni() {
   fi
 }
 
-for abi in arm64-v8a armeabi-v7a; do
+for abi in $ABIS; do
   strip_assets_keep_vulkan_stub "$abi"
   purge_legacy_mpv_jni "$abi"
 done
@@ -127,6 +150,18 @@ verify_abi() {
   if [[ ! -s "$jni/libkotv_dl.so" ]]; then
     echo "ERROR: missing jniLibs/$abi/libkotv_dl.so" >&2
     missing=1
+  fi
+  if ! has_mpv_abi "$abi"; then
+    # 模拟器等非 ARM ABI：FongMi 没有对应 libmpv/libffmpeg，只要求 stub + kotv_dl。
+    if [[ -s "$jni/libvulkan.so" ]]; then
+      echo "ERROR: jniLibs/$abi/libvulkan.so must not exist" >&2
+      missing=1
+    fi
+    if [[ "$missing" != 0 ]]; then
+      exit 1
+    fi
+    echo "  ok $abi: stub + kotv_dl only (no MPV libs for this ABI)"
+    return 0
   fi
   if [[ ! -s "$jni/libc++_shared.so" ]]; then
     echo "ERROR: missing jniLibs/$abi/libc++_shared.so" >&2
@@ -162,8 +197,9 @@ verify_abi() {
   echo "  ok $abi: stub + kotv_dl + mpvplayer libc++ + decoder-ffmpeg libav*; no legacy suite"
 }
 
-verify_abi arm64-v8a
-verify_abi armeabi-v7a
+for abi in $ABIS; do
+  verify_abi "$abi"
+done
 chmod +x "$ROOT/scripts/verify-android-mpv-libs.sh"
 "$ROOT/scripts/verify-android-mpv-libs.sh"
 echo "==> Android MPV native prepare done"

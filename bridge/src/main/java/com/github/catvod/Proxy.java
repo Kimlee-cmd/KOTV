@@ -5,7 +5,7 @@ import com.github.catvod.utils.Util;
 public class Proxy {
 
     /** 本机引擎默认端口（与 Go localproxy.DefaultPort 一致）。 */
-    public static final int DEFAULT_PORT = 9978;
+    public static final int DEFAULT_PORT = 19978; // 与 Go localproxy.DefaultPort 一致；避开 FongMi 的 9978–9998
 
     /** 安卓 Spider 侧车默认端口（与 Go localproxy.DefaultBridgePort 一致）。 */
     public static final int DEFAULT_BRIDGE_PORT = 9979;

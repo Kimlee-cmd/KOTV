@@ -1,0 +1,9 @@
+# 统一行尾：Bash 脚本必须 LF（CI 上 CRLF 会让 shebang 变成 "bash\r" 直接 127）。
+*.sh text eol=lf
+*.bash text eol=lf
+*.gradle text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.kt text eol=lf
+*.dart text eol=lf
+*.ps1 text eol=crlf

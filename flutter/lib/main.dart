@@ -128,7 +128,8 @@ Future<void> main() async {
   if (!kIsWeb && Platform.isAndroid) {
     try {
       final tv = await const MethodChannel('kotv_android').invokeMethod<bool>('isTelevision');
-      KotvLayout.television = tv == true;
+      // 预览包（--dart-define=KOTV_UI_PREVIEW=true）在模拟器/手机上也按电视布局排版。
+      KotvLayout.television = tv == true || kotvUiPreview;
       if (KotvLayout.television) {
         await SystemChrome.setPreferredOrientations(const [
           DeviceOrientation.landscapeLeft,
@@ -380,15 +381,17 @@ class _KotvAppState extends ConsumerState<KotvApp> with WindowListener, WidgetsB
           child: ScaledLayoutBox(child: child ?? const SizedBox.shrink()),
         );
       },
-      home: status.when(
-        data: (st) => switch (st.state) {
-          KotvEngineState.ready => const AppShell(),
-          KotvEngineState.signIn => _SignInPage(key: ObjectKey(st), status: st),
-          KotvEngineState.offline => _EngineOfflinePage(error: st.error),
-        },
-        loading: () => const _EngineWaitPage(),
-        error: (e, _) => _EngineOfflinePage(error: '$e'),
-      ),
+      home: ref.watch(kotvPreviewBypassProvider)
+          ? const AppShell()
+          : status.when(
+              data: (st) => switch (st.state) {
+                KotvEngineState.ready => const AppShell(),
+                KotvEngineState.signIn => _SignInPage(key: ObjectKey(st), status: st),
+                KotvEngineState.offline => _EngineOfflinePage(error: st.error),
+              },
+              loading: () => const _EngineWaitPage(),
+              error: (e, _) => _EngineOfflinePage(error: '$e'),
+            ),
     );
   }
 }
@@ -449,6 +452,14 @@ class _SignInPageState extends ConsumerState<_SignInPage> {
   }
 }
 
+/// 界面预览包：编译期开关（`--dart-define=KOTV_UI_PREVIEW=true`）。
+/// 给模拟器/手机这类没有电视 uiMode、也跑不起本机引擎的环境用：强制电视布局，
+/// 并允许跳过引擎直接进主界面看排版。正式包该值为 false，行为完全不变。
+const bool kotvUiPreview = bool.fromEnvironment('KOTV_UI_PREVIEW');
+
+/// 预览包里点过「仅看界面」后置 true，绕过引擎就绪门。
+final kotvPreviewBypassProvider = StateProvider<bool>((ref) => false);
+
 /// 引擎未就绪页：必须作为 MaterialApp.home 的子树，dialog / Theme 才能用到 Navigator。
 class _EngineOfflinePage extends ConsumerWidget {
   const _EngineOfflinePage({required this.error, this.onSignIn});
@@ -508,6 +519,13 @@ class _EngineOfflinePage extends ConsumerWidget {
                         width: kIsWeb ? 120 : 90,
                         autofocus: kIsWeb,
                         onTap: () => ref.invalidate(engineStatusProvider),
+                      ),
+                    if (kotvUiPreview)
+                      AppPill(
+                        label: '仅看界面',
+                        width: 130,
+                        onTap: () =>
+                            ref.read(kotvPreviewBypassProvider.notifier).state = true,
                       ),
                   ],
                 ),

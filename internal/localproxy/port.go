@@ -10,14 +10,18 @@ import (
 	"github.com/bobo/KOTV/internal/util"
 )
 
-const DefaultPort = 9978
+// DefaultPort 引擎默认端口。刻意避开 9978：FongMi 的本地服务从 9978 起向上扫（Server.java
+// `for (int i = 9978; i < 9999; i++)`），同机同开时会先占 9978，导致本引擎 bind 失败直接退出。
+// 挪到 19978（FongMi 扫描区间 9978–9998 之外）后两者可共存。
+const DefaultPort = 19978
 
 // ExitPortInUse 引擎因 DefaultPort 被别的程序占着而退出时的退出码。
 // 前端（Flutter 与安卓引擎服务）按这个值判定「端口被占」，不再自动重拉；两边写的是同一个数。
 const ExitPortInUse = 98
 
 // DefaultBridgePort 安卓 SpiderService / JAR·PY 侧车端口（与引擎 DefaultPort 分离）。
-const DefaultBridgePort = 9979
+// 同样挪出 9978–9998，避免与 FongMi 抢端口时连带撞车。
+const DefaultBridgePort = 19979
 
 var port atomic.Int32
 

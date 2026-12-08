@@ -4,6 +4,20 @@ name: KOTV Android Build
 
 on:
   workflow_dispatch:
+    inputs:
+      ui_preview:
+        description: '只出界面预览包（强制电视布局，允许跳过引擎看排版）'
+        type: boolean
+        default: false
+      abi:
+        description: '目标 ABI：all=手机双架构，x86_64=安卓模拟器包（无 MPV/ffmpeg 原生库，走 Exo）'
+        type: choice
+        default: all
+        options:
+          - all
+          - arm64
+          - armv7
+          - x86_64
   push:
     branches: [restore-sidecar, main, master]
     paths:
@@ -46,8 +60,20 @@ jobs:
       KOTV_JAVA_TOOLCHAIN: "17"
       KOTV_TARGET_SDK: "28"
       CHAQUOPY_BUILD_PYTHON: python3.10
+      # 手动触发时勾选 ui_preview 才置 1；普通 push 永远是 0（正式包行为不变）。
+      KOTV_UI_PREVIEW: ${{ github.event.inputs.ui_preview == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve ABI targets
+        run: |
+          case "${{ github.event.inputs.abi }}" in
+            arm64)  echo "KOTV_ABI_TARGETS=arm64-v8a" >> "$GITHUB_ENV" ;;
+            armv7)  echo "KOTV_ABI_TARGETS=armeabi-v7a" >> "$GITHUB_ENV" ;;
+            x86_64) echo "KOTV_ABI_TARGETS=x86_64" >> "$GITHUB_ENV" ;;
+            *)      echo "KOTV_ABI_TARGETS=arm64-v8a armeabi-v7a" >> "$GITHUB_ENV" ;;
+          esac
+          echo "ABI targets: $(grep KOTV_ABI_TARGETS "$GITHUB_ENV" || true)"
 
       - name: Free disk space
         run: |
@@ -150,7 +176,9 @@ jobs:
           python3.10 --version
           test -f flutter/android/app/libs/thunder-release.aar
           ./scripts/package-flutter-android.sh
-          ./scripts/verify-android-mpv-apk.sh dist/KO影视-*-aarch64.apk
+          for f in dist/KO影视-*.apk; do
+            ./scripts/verify-android-mpv-apk.sh "$f"
+          done
           ls -lh dist/KO影视-*.apk
 
       - uses: actions/upload-artifact@v4
@@ -160,6 +188,8 @@ jobs:
           path: |
             dist/KO影视-*-aarch64.apk
             dist/KO影视-*-armv7.apk
+            dist/KO影视-*-x86_64*.apk
+            dist/KO影视-*-preview.apk
           if-no-files-found: error
 
   release:

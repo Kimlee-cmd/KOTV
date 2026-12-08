@@ -3,6 +3,7 @@
 # 用法:
 #   ./scripts/build-engine-flutter.sh              # 本机 OS/ARCH
 #   ./scripts/build-engine-flutter.sh android       # arm64 + armeabi-v7a（需 NDK）
+#   ./scripts/build-engine-flutter.sh android-x64   # x86_64（安卓模拟器）
 #   ./scripts/build-engine-flutter.sh android-arm64
 #   ./scripts/build-engine-flutter.sh android-arm
 set -euo pipefail
@@ -47,6 +48,12 @@ build_android_abi() {
       goarch=arm
       goarm=7
       ;;
+    x86_64)
+      # 安卓模拟器（Google 官方 x86_64 / ps16k 镜像）用；模拟器没有 ARM 翻译执行权，
+      # arm64 引擎 .so 无法 exec，必须出真 x86_64 引擎。
+      cc="$prebuilt/bin/x86_64-linux-android${api}-clang"
+      goarch=amd64
+      ;;
     *)
       echo "unsupported abi: $abi" >&2
       exit 1
@@ -85,8 +92,14 @@ case "$TARGET" in
     ;;
   android)
     resolve_ndk
-    build_android_abi arm64-v8a
-    build_android_abi armeabi-v7a
+    # KOTV_ENGINE_ABIS 可指定子集/追加 x86_64；默认仍是手机+电视双架构。
+    for abi in ${KOTV_ENGINE_ABIS:-arm64-v8a armeabi-v7a}; do
+      build_android_abi "$abi"
+    done
+    ;;
+  android-x64|android-x86_64)
+    resolve_ndk
+    build_android_abi x86_64
     ;;
   android-arm64)
     resolve_ndk
@@ -97,7 +110,7 @@ case "$TARGET" in
     build_android_abi armeabi-v7a
     ;;
   *)
-    echo "usage: $0 [host|android|android-arm64|android-arm]" >&2
+    echo "usage: $0 [host|android|android-arm64|android-arm|android-x64]" >&2
     exit 1
     ;;
 esac

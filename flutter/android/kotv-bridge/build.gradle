@@ -41,6 +41,9 @@ tasks.register("syncBridgeSources", Copy) {
         exclude "com/github/catvod/Init.java"
         exclude "com/github/catvod/utils/Path.java"
         exclude "com/github/catvod/utils/Prefers.java"
+        // 桌面专用：依赖 dex2jar（com.googlecode.d2j），Android 用 DexClassLoader，
+        // 由 src/main/java 下的同名 stub 顶替。
+        exclude "com/bobo/kotv/bridge/DexToClassJar.java"
     }
     into bridgeSrc
     includeEmptyDirs = false

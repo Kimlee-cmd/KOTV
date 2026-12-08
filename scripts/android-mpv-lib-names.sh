@@ -62,10 +62,11 @@ KOTV_ANDROID_MPV_APK_FORBIDDEN=(
 )
 
 # 安卓不编 fvp/mdk：APK 中不得出现（与 flutter/android/kotv_android_no_fvp.gradle 一致）。
+# 注意：libffmpeg.so 不在禁止名单——media3-decoder-ffmpeg 的合并库正是这个名字，
+# mpv 的 libmpv.so 通过 DT_NEEDED 依赖它。
 KOTV_ANDROID_FVP_APK_FORBIDDEN=(
   libfvp.so
   libmdk.so
-  libffmpeg.so
   libdav1d.so
 )
 
@@ -75,13 +76,7 @@ KOTV_ANDROID_MPV_APK_REQUIRED=(
   libplayer.so
   libkotv_dl.so
   libc++_shared.so
-  libavcodec.so
-  libavfilter.so
-  libavformat.so
-  libavutil.so
-  libavdevice.so
-  libswresample.so
-  libswscale.so
+  libffmpeg.so
 )
 
 kotv_android_nm_bin() {

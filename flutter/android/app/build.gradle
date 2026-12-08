@@ -63,7 +63,11 @@ android {
     sourceSets {
         main {
             // libs/jpa：jianpian native（jniLibs/*.so 被 gitignore，所以放可入库目录）
-            jniLibs.srcDirs += ["src/main/jniLibs", "libs/jpa"]
+            // 只提供 arm64/armv7，x86_64 包不能塞进去（否则 ABI 混装）。
+            jniLibs.srcDirs += ["src/main/jniLibs"]
+            if (kotvAbiFilters.contains("arm64-v8a") || kotvAbiFilters.contains("armeabi-v7a")) {
+                jniLibs.srcDirs += ["libs/jpa"]
+            }
         }
     }
 
@@ -263,6 +267,9 @@ dependencies {
     }
     implementation "io.github.peerless2012:ass-kt:0.5.1"
     implementation "io.github.peerless2012:ass:0.5.1"
+    // media3 Subtitle.getCues() 返回 ImmutableList；Kotlin 编译需要 guava 在 classpath
+    // （媒体3 POM 里是 runtime 依赖，编译期看不到）。
+    implementation "com.google.guava:guava:33.2.1-android"
     implementation fileTree(dir: "libs", include: ["*.aar", "*.jar"])
 }
 
@@ -328,8 +335,7 @@ afterEvaluate {
     // 名表与 scripts/android-mpv-lib-names.sh 的 KOTV_ANDROID_MPV_MERGE_OVERLAY 保持一致。
     def kotvMpvMergeOverlay = [
         "libc++_shared.so",
-        "libavcodec.so", "libavfilter.so", "libavformat.so", "libavutil.so", "libavdevice.so",
-        "libswresample.so", "libswscale.so",
+        "libffmpeg.so",
     ]
     android.applicationVariants.configureEach { variant ->
         def mergeName = "merge${variant.name.capitalize()}NativeLibs"
@@ -339,6 +345,11 @@ afterEvaluate {
                     kotvMpvMergeOverlay.each { so ->
                         def src = file("src/main/jniLibs/${abi}/${so}")
                         if (!src.exists() || src.length() == 0L) {
+                            // x86_64（模拟器）：FongMi media3 无配套 libc++/libffmpeg，跳过覆盖。
+                            if (!["arm64-v8a", "armeabi-v7a"].contains(abi)) {
+                                println "[android] skip ${so} overlay for ${abi} (no Media3 MPV libs for this ABI)"
+                                return
+                            }
                             throw new GradleException("[android] missing jniLibs/${abi}/${so} (run prepare-android-mpv-native.sh)")
                         }
                         def matches = fileTree("${project.buildDir}/intermediates").matching {

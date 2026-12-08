@@ -869,7 +869,9 @@ public class SpiderBridge {
         @Override
         protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
             if (name.startsWith("com.github.catvod.") && !name.startsWith("com.github.catvod.crawler.")) {
-                synchronized (getClassLoadingLock(name)) {
+                // getClassLoadingLock 在 Android SDK 未公开，统一用实例锁
+                // （仅 child-first 分支，站点类加载是偶发操作，粒度影响可忽略）。
+                synchronized (this) {
                     Class<?> loaded = findLoadedClass(name);
                     if (loaded == null) {
                         try {

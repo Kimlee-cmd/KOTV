@@ -283,7 +283,7 @@ class SpiderService private constructor(
   companion object {
     private const val TAG = "KotvSpiderService"
     const val DefaultHost = "127.0.0.1"
-    const val DefaultPort = 9979
+    const val DefaultPort = 19979 // 与 Go localproxy.DefaultBridgePort 一致；避开 FongMi 的 9978–9998
 
     // 与 Go JS 池上限同级：过小会让 /jar/call 与 sniff 互相排队。
     private fun spiderHttpPoolSize(): Int {

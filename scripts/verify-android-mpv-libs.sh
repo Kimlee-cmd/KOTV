@@ -6,7 +6,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/android-mpv-lib-names.sh"
 ASSET="$ROOT/flutter/android/app/src/main/assets/mpv-libs"
 JNI_ROOT="$ROOT/flutter/android/app/src/main/jniLibs"
+ABIS="${KOTV_ANDROID_ABIS:-arm64-v8a armeabi-v7a}"
 fail=0
+
+has_mpv_abi() {
+  case "$1" in
+    arm64-v8a|armeabi-v7a) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 check_abi() {
   local abi="$1"
@@ -16,6 +24,15 @@ check_abi() {
 
   [[ -f "$asset_dir/libvulkan.so" ]] || { echo "ERROR: missing $asset_dir/libvulkan.so" >&2; fail=1; return; }
   [[ -f "$jni/libkotv_dl.so" ]] || { echo "ERROR: missing $jni/libkotv_dl.so" >&2; fail=1; return; }
+  if ! has_mpv_abi "$abi"; then
+    # 模拟器等非 ARM ABI：FongMi 无对应 libmpv/libffmpeg，只校验 stub + kotv_dl。
+    if [[ -f "$jni/libvulkan.so" ]]; then
+      echo "ERROR: $jni/libvulkan.so must not exist" >&2
+      fail=1
+    fi
+    echo "ok $abi: stub + kotv_dl only (no MPV libs for this ABI)"
+    return 0
+  fi
   [[ -s "$jni/libc++_shared.so" ]] || { echo "ERROR: missing $jni/libc++_shared.so" >&2; fail=1; return; }
   if ! kotv_android_libcxx_has_from_chars "$jni/libc++_shared.so"; then
     echo "ERROR: $jni/libc++_shared.so lacks ${KOTV_ANDROID_LIBCXX_REQUIRED_SYM}" >&2
@@ -52,7 +69,8 @@ check_abi() {
 }
 
 echo "==> verify Android MPV helpers"
-check_abi arm64-v8a
-check_abi armeabi-v7a
+for abi in $ABIS; do
+  check_abi "$abi"
+done
 [[ "$fail" == 0 ]] || exit 1
 echo "==> ok: Android MPV helper checks passed"

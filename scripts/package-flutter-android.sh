@@ -25,11 +25,18 @@ echo "==> KOTV_TARGET_SDK=$KOTV_TARGET_SDK"
 
 chmod +x "$ROOT"/scripts/*.sh
 
-echo "==> build Go engine (android arm64 + armeabi-v7a)"
+# 本次要出的 ABI 列表（默认手机/电视双架构；模拟器版传 KOTV_ABI_TARGETS=x86_64）。
+TARGETS="${KOTV_ABI_TARGETS:-arm64-v8a armeabi-v7a}"
+# 引擎与 MPV 辅助脚本共用同一份 ABI 列表。
+export KOTV_ENGINE_ABIS="$TARGETS"
+export KOTV_ANDROID_ABIS="$TARGETS"
+echo "==> ABI targets: $TARGETS"
+
+echo "==> build Go engine (android $TARGETS)"
 (cd "$ROOT/internal/spider" && go run gen_qjsinc.go)
 "$ROOT/scripts/build-engine-flutter.sh" android
 
-for abi in arm64-v8a armeabi-v7a; do
+for abi in $TARGETS; do
   SO="$ROOT/flutter/android/app/src/main/jniLibs/$abi/libkotv_engine.so"
   [[ -f "$SO" ]] || { echo "missing $SO" >&2; exit 1; }
   ENG_SZ="$(wc -c < "$SO" | tr -d ' ')"
@@ -73,11 +80,19 @@ chmod +x "$ROOT/scripts/prepare-android-mpv-native.sh"
 chmod +x "$ROOT/scripts/build-android-node-launcher.sh"
 echo "==> build Android Node launcher (libkotv_node.so + libnode.so)"
 "$ROOT/scripts/build-android-node-launcher.sh"
-for _abi in arm64-v8a armeabi-v7a; do
+for _abi in $TARGETS; do
   for _so in libkotv_node.so libnode.so; do
     if [[ ! -f "$ROOT/flutter/android/app/src/main/jniLibs/$_abi/$_so" ]]; then
-      echo "ERROR: missing jniLibs/$_abi/$_so after node launcher build" >&2
-      exit 1
+      case "$_abi" in
+        x86_64)
+          # nodejs-mobile 未必带 x86_64 预编译；模拟器包降级为「无 node 插件」，JS 站点仍走 QuickJS。
+          echo "WARN: missing jniLibs/$_abi/$_so (nodejs-mobile 无该 ABI)，模拟器包将不含 node 插件" >&2
+          ;;
+        *)
+          echo "ERROR: missing jniLibs/$_abi/$_so after node launcher build" >&2
+          exit 1
+          ;;
+      esac
     fi
   done
 done
@@ -95,6 +110,12 @@ build_one_abi() {
   local abi_filter="$1"   # arm64-v8a | armeabi-v7a
   local flutter_plat="$2" # android-arm64 | android-arm
   local out_name="$3"     # KO影视-…-aarch64.apk
+  # 界面预览包（KOTV_UI_PREVIEW=1）：强制电视布局 + 允许跳过引擎，产物名加 -preview 便于区分。
+  local define_args=()
+  if [[ "${KOTV_UI_PREVIEW:-0}" == "1" ]]; then
+    out_name="${out_name%.apk}-preview.apk"
+    define_args+=(--dart-define=KOTV_UI_PREVIEW=true)
+  fi
   echo "==> ABI $abi_filter ($flutter_plat)"
   rm -f "$OUT_DIR/app-release.apk"
   # pub get / 工具链可能写回插件列表；每次 build 前再排除一次。
@@ -102,6 +123,7 @@ build_one_abi() {
   KOTV_ABI_FILTERS="$abi_filter" \
     flutter build apk --release \
       --target-platform="$flutter_plat" \
+      "${define_args[@]}" \
       -Pdisable-abi-filtering=true
   local src="$OUT_DIR/app-release.apk"
   [[ -f "$src" ]] || { echo "missing $src" >&2; exit 1; }
@@ -117,8 +139,13 @@ build_one_abi() {
   esac
   for _so in libkotv_node.so libnode.so; do
     if ! printf '%s\n' "$listing" | grep -qx "lib/${abi_filter}/${_so}"; then
-      echo "ERROR: apk missing lib/${abi_filter}/${_so}" >&2
-      exit 1
+      # 模拟器 ABI 允许缺 node（nodejs-mobile 无 x86_64 预编译）。
+      if [[ "$abi_filter" == "x86_64" ]]; then
+        echo "  warn: apk 无 lib/${abi_filter}/${_so}（模拟器包不含 node 插件，属预期）"
+      else
+        echo "ERROR: apk missing lib/${abi_filter}/${_so}" >&2
+        exit 1
+      fi
     fi
   done
   if ! printf '%s\n' "$listing" | python3 -c '
@@ -180,8 +207,26 @@ if hits:
   fi
 }
 
-build_one_abi "arm64-v8a" "android-arm64" "KO影视-${VERSION}-aarch64.apk"
-build_one_abi "armeabi-v7a" "android-arm" "KO影视-${VERSION}-armv7.apk"
+# 预览包默认仍只出 arm64（模拟器/手机看界面用）；KOTV_ABI_TARGETS 显式指定时按指定出。
+flutter_plat_for() {
+  case "$1" in
+    arm64-v8a) echo android-arm64 ;;
+    armeabi-v7a) echo android-arm ;;
+    x86_64) echo android-x64 ;;
+    *) echo "ERROR: unsupported abi $1" >&2; exit 1 ;;
+  esac
+}
+name_for() {
+  case "$1" in
+    arm64-v8a) echo aarch64 ;;
+    armeabi-v7a) echo armv7 ;;
+    x86_64) echo x86_64 ;;
+  esac
+}
+
+for abi in $TARGETS; do
+  build_one_abi "$abi" "$(flutter_plat_for "$abi")" "KO影视-${VERSION}-$(name_for "$abi").apk"
+done
 
 echo "==> done:"
-ls -lh "$ROOT/dist/KO影视-${VERSION}-aarch64.apk" "$ROOT/dist/KO影视-${VERSION}-armv7.apk"
+ls -lh "$ROOT/dist/"*.apk
