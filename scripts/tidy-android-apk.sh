@@ -88,9 +88,11 @@ with zipfile.ZipFile(apk) as zin:
                 removed.append(info.filename)
         if want == "armeabi-v7a" and not any(i.filename == "assets/libmitv.so" for i in infos):
             removed.append("MISSING assets/libmitv.so")
-        stub = f"assets/mpv-libs/{want}/libvulkan.so"
-        if not any(i.filename == stub for i in infos):
-            removed.append(f"MISSING {stub}")
+        # 模拟器包（x86_64）不抽 mpv/ffmpeg，也就没有 vulkan stub，这一项跳过。
+        if want != "x86_64":
+            stub = f"assets/mpv-libs/{want}/libvulkan.so"
+            if not any(i.filename == stub for i in infos):
+                removed.append(f"MISSING {stub}")
         if removed:
             print("\n".join(removed[:50]), file=sys.stderr)
             if len(removed) > 50:
