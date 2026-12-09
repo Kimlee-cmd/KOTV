@@ -1036,6 +1036,10 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
           CategoryNavBar(
             homeLabel: onHome ? '换源' : '首页',
             homeSelected: onHome,
+            // 首屏光标就落在「换源」上（与 FMTV 一致），也是焦点丢失后的回锚点。
+            homeFocusNode: _homeLead,
+            // 只在首页自动落焦：分类页那颗是「首页」，自动落焦会立刻被 _onPillFocus 弹回首页。
+            homeAutofocus: onHome,
             onHome: () {
               if (onHome) {
                 _openSitePicker(sites);
@@ -1440,8 +1444,6 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
           end: const Color(0xF2DB4F45),
           icon: Icons.replay,
           h: cardH,
-          focusNode: _homeLead,
-          autofocus: true,
           onTap: () {
             if (_history.isNotEmpty) {
               _open(_history.first, searchIfIndex: false);
@@ -1535,8 +1537,6 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
                           end: const Color(0xF24D2BB5),
                           icon: Icons.search,
                           h: cardH,
-                          focusNode: _homeLead,
-                          autofocus: true,
                           onTap: () => goKotvPage(ref, KotvPage.search),
                         )),
                         SizedBox(height: gap),

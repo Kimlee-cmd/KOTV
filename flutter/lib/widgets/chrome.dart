@@ -244,6 +244,7 @@ class NavPill extends StatelessWidget {
     required this.onTap,
     this.selected = false,
     this.autofocus = false,
+    this.focusNode,
     this.onFocusChange,
     this.scrollIntoView = false,
     this.trailingIcon,
@@ -253,6 +254,8 @@ class NavPill extends StatelessWidget {
   final VoidCallback onTap;
   final bool selected;
   final bool autofocus;
+  /// 外部持有时可主动落焦（首页首屏光标停在「换源」）。
+  final FocusNode? focusNode;
   final ValueChanged<bool>? onFocusChange;
   final bool scrollIntoView;
   /// 分类有筛选时旁挂漏斗；展开用划掉态。
@@ -270,6 +273,7 @@ class NavPill extends StatelessWidget {
     final fg = selected ? Colors.white : p.fg;
     return TvFocus(
       autofocus: autofocus,
+      focusNode: focusNode,
       onPressed: onTap,
       onFocusChange: onFocusChange,
       scrollIntoView: scrollIntoView,
@@ -981,6 +985,8 @@ class CategoryNavBar extends StatefulWidget {
     required this.onLive,
     this.filtersExpanded = false,
     this.onToggleFilter,
+    this.homeFocusNode,
+    this.homeAutofocus = false,
   });
 
   final String homeLabel;
@@ -993,6 +999,9 @@ class CategoryNavBar extends StatefulWidget {
   final VoidCallback? onToggleFilter;
   final bool filtersExpanded;
   final VoidCallback onLive;
+  /// 首页首屏光标停在「换源」胶囊上：外部持有焦点并可主动落焦。
+  final FocusNode? homeFocusNode;
+  final bool homeAutofocus;
 
   @override
   State<CategoryNavBar> createState() => _CategoryNavBarState();
@@ -1058,6 +1067,8 @@ class _CategoryNavBarState extends State<CategoryNavBar> {
                 key: const ValueKey('nav-home'),
                 label: widget.homeLabel,
                 selected: widget.homeSelected,
+                focusNode: widget.homeFocusNode,
+                autofocus: widget.homeAutofocus,
                 scrollIntoView: true,
                 onFocusChange: (v) => _onPillFocus('home', v),
                 onTap: widget.onHome,
