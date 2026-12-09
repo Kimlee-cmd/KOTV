@@ -773,6 +773,8 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
   int _endingSec = 0;
   bool _loopSkip = true; // 有片头/片尾值即生效；开关仅用于临时关闭
   bool _epOpen = false;
+  /// 选集面板里当前获焦的集号：只有它（和正在播的那集）跑马灯，别让整列一起滚。
+  int _epFocusIdx = -1;
   bool _ambientOn = false;
   bool _stableVolume = false;
   bool _debugHud = false;
@@ -2733,6 +2735,14 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                 child: TvFocus(
                                   focusNode: _epNodes.of('e:$i'),
                                   borderRadius: 8,
+                                  onFocusChange: (v) {
+                                    if (v) {
+                                      if (_epFocusIdx == i) return;
+                                      setState(() => _epFocusIdx = i);
+                                    } else if (_epFocusIdx == i) {
+                                      setState(() => _epFocusIdx = -1);
+                                    }
+                                  },
                                   onPressed: () {
                                     widget.onSelectEp?.call(i);
                                     widget.onBump();
@@ -2748,7 +2758,8 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                           alignment: Alignment.centerLeft,
                                           child: KotvMarqueeText(
                                             widget.episodes[i],
-                                            active: sel,
+                                            // 获焦那集也滚：不然移动焦点时只能看到省略号，选哪集全靠猜。
+                                            active: sel || _epFocusIdx == i,
                                             style: TextStyle(
                                               color: Colors.white.withOpacity(sel ? 1 : 0.9),
                                               fontSize: kotvIsDesktop() ? 15 : 14,

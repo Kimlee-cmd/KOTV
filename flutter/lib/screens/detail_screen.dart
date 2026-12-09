@@ -336,7 +336,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
   /// 当前是否磁力/BT 本地流（状态文案与卡顿语义不同）。
   bool _magnetPlay = false;
   Timer? _btProgressTimer;
-  static const _epSize = 20;
+  /// 每页集数：跟 FMTV 一样按页翻，不一次铺满全部集数。
+  /// 非紧凑 4 列 × 2 行、紧凑 2 列 × 4 行，格子宽出跑马灯的空间。
+  static const _epSize = 8;
   double? _prefSpeed;
   double? _prefVolume;
 
@@ -4260,7 +4262,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
               padding: EdgeInsets.zero,
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: compact ? 3 : 6,
+                crossAxisCount: compact ? 2 : 4,
                 mainAxisSpacing: gap,
                 crossAxisSpacing: gap,
                 mainAxisExtent: epH * ui,

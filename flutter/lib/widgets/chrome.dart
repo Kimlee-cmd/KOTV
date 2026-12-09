@@ -596,7 +596,10 @@ class SectionTitle extends StatelessWidget {
 }
 
 /// 详情选集芯片。未选中用胶囊底，选中用强调色。
-class EpisodeChip extends StatelessWidget {
+///
+/// 集名往往带体量前缀（`[716.60MB] 第01集 …`），单行省略后看不到片名：
+/// 获焦或选中时改走跑马灯，静止时仍用 ellipsis，避免整屏同时动画。
+class EpisodeChip extends StatefulWidget {
   const EpisodeChip({
     super.key,
     required this.label,
@@ -619,34 +622,46 @@ class EpisodeChip extends StatelessWidget {
       KotvLayout.isCompact(context) ? (h: 32.0, fs: 12.0) : (h: 42.0, fs: 14.0);
 
   @override
+  State<EpisodeChip> createState() => _EpisodeChipState();
+}
+
+class _EpisodeChipState extends State<EpisodeChip> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final p = KotvPalette.of(context);
     final ui = LayoutScale.grow(context);
-    final bg = selected ? p.selected : p.pillBg;
+    final bg = widget.selected ? p.selected : p.pillBg;
     return TvFocus(
-      autofocus: autofocus,
-      onPressed: onTap,
+      autofocus: widget.autofocus,
+      onPressed: widget.onTap,
       borderRadius: 8 * ui,
+      onFocusChange: (v) {
+        if (_focused == v) return;
+        setState(() => _focused = v);
+      },
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onTap,
+          onTap: widget.onTap,
           canRequestFocus: false,
           borderRadius: BorderRadius.circular(8 * ui),
           child: Container(
-            height: height * ui,
+            height: widget.height * ui,
             alignment: Alignment.center,
+            padding: EdgeInsets.symmetric(horizontal: 10 * ui),
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: KotvMarqueeText(
+              widget.label,
+              active: _focused || widget.selected,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                color: selected ? Colors.white : p.fg,
-                fontSize: fontSize,
+                color: widget.selected ? Colors.white : p.fg,
+                fontSize: widget.fontSize,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -929,32 +944,8 @@ class LibraryTopBar extends StatelessWidget {
       padding: pad,
       child: Row(
         children: [
-          // 电视端只用遥控器返回键：顶栏不再画返回/搜索/我的，省掉一排占位。
-          if (!KotvLayout.television) ...[
-            AppPill(
-              label: '返回',
-              width: m.w,
-              height: m.h,
-              fontSize: m.fs,
-              onTap: onBack,
-            ),
-            SizedBox(width: land ? 6 : 10),
-            AppPill(
-              label: '搜索',
-              width: m.w,
-              height: m.h,
-              fontSize: m.fs,
-              onTap: onSearch,
-            ),
-            SizedBox(width: land ? 6 : 10),
-            AppPill(
-              label: '我的',
-              width: m.w,
-              height: m.h,
-              fontSize: m.fs,
-              onTap: onProfile,
-            ),
-          ],
+          // 返回 / 搜索 / 我的 一律不画：遥控器返回键就够用，电视和横屏上这排只白占位置。
+          // 旧版按 KotvLayout.television 判定，盒子、模拟器、预览包常常判不出来，于是照样画出来。
           if (!compact && !land && !KotvLayout.television) ...[
             const SizedBox(width: 10),
             _NewsPill(onTap: onNews),
