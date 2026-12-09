@@ -246,6 +246,18 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
   bool _chromeRemoteFocus = false;
   /// 内嵌小屏整块播放器的焦点节点（遥控焦点落在这块，不进控件条）。
   final FocusNode _videoPaneFocus = FocusNode(debugLabel: 'detail_video_pane');
+  /// 选集格子焦点（按全局集号缓存），起播/换集后把光标落回本集。
+  final Map<int, FocusNode> _epChipNodes = {};
+  FocusNode _epChipFocus(int globalIdx) =>
+      _epChipNodes.putIfAbsent(globalIdx, () => FocusNode(debugLabel: 'ep_chip_$globalIdx'));
+  void _focusEpisodeChip(int globalIdx) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final node = _epChipNodes[globalIdx];
+      if (node == null || node.hasFocus) return;
+      node.requestFocus();
+    });
+  }
   int _epPage = 0;
   bool _reversed = false;
   /// 起播续播 seek（毫秒）；仅当目标集 remarks/flag 与历史一致时并入 startAt。
@@ -1383,6 +1395,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     _danmakuItems.dispose();
     _fsSwipeDy.dispose();
     _videoPaneFocus.dispose();
+    for (final n in _epChipNodes.values) {
+      n.dispose();
+    }
+    _epChipNodes.clear();
     // 正常路径已在 [_stopHard] 里 await release+dispose，引擎引用已清空。
     // 异常路径：先调度 release（清 mdk），再摘引用；与 [_stopHard] 同序意图。
     if (!_stoppedHard) {
@@ -2317,6 +2333,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
       });
     }
     _syncFullscreen();
+    // 起播后光标落回「本集」格子上（小屏/详情内），别停在播放器或动作行。
+    if (!fullscreen && !_immersiveFullscreen) _focusEpisodeChip(epIdx);
     // 换集前落盘上一集进度（高亮已切到新集，须用记下的集名）。
     if (prevEpName.isNotEmpty) {
       try {
@@ -4129,16 +4147,14 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
         borderRadius: 14,
         scrollIntoView: true,
         onPressed: () {
-          if (_playUrl.isEmpty) {
-            if (_epIdx >= 0) {
-              unawaited(_playAt(_epIdx, fullscreen: true));
-            } else if (eps.isNotEmpty) {
-              unawaited(_playAt(0, fullscreen: true));
-            }
-            return;
+          // 整块框的 OK 直接进全屏（暂停/播放交给全屏页或中心播停钮）。
+          if (_playUrl.isNotEmpty) {
+            unawaited(_enterFullscreen());
+          } else if (_epIdx >= 0) {
+            unawaited(_playAt(_epIdx, fullscreen: true));
+          } else if (eps.isNotEmpty) {
+            unawaited(_playAt(0, fullscreen: true));
           }
-          unawaited(_playback.playOrPause());
-          setState(() {});
         },
         child: pane,
       );
@@ -4351,6 +4367,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
                 selected: _epIdx == _epPage * _epSize + i,
                 height: epH,
                 fontSize: epFs,
+                focusNode: _epChipFocus(_epPage * _epSize + i),
                 onTap: () => unawaited(_onEpisodeTap(_epPage * _epSize + i)),
               ),
             ),

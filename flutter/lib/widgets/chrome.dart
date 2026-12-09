@@ -608,6 +608,7 @@ class EpisodeChip extends StatefulWidget {
     this.autofocus = false,
     this.height = 40,
     this.fontSize = 14,
+    this.focusNode,
   });
 
   final String label;
@@ -616,6 +617,8 @@ class EpisodeChip extends StatefulWidget {
   final bool autofocus;
   final double height;
   final double fontSize;
+  /// 外部持有时可主动 requestFocus（起播后把光标落回本集）。
+  final FocusNode? focusNode;
 
   /// 选集格子设计尺寸（详情选集与下载选集共用）；实际高度再乘 [LayoutScale.grow]。
   static ({double h, double fs}) metrics(BuildContext context) =>
@@ -634,6 +637,7 @@ class _EpisodeChipState extends State<EpisodeChip> {
     final ui = LayoutScale.grow(context);
     final bg = widget.selected ? p.selected : p.pillBg;
     return TvFocus(
+      focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       onPressed: widget.onTap,
       borderRadius: 8 * ui,
