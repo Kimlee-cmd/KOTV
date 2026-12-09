@@ -565,12 +565,14 @@ class _IconAct extends StatelessWidget {
 }
 
 class _TextAct extends StatelessWidget {
-  const _TextAct({required this.label, required this.onTap, this.scrollIntoView = false, this.focusNode});
+  const _TextAct({required this.label, required this.onTap, this.scrollIntoView = false, this.focusNode, this.icon});
 
   final String label;
   final VoidCallback onTap;
   final bool scrollIntoView;
   final FocusNode? focusNode;
+  /// 可选小图标：文字前置一枚 16~18dp 图标（画质等带图标的入口）。
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -582,7 +584,16 @@ class _TextAct extends StatelessWidget {
       scrollIntoView: scrollIntoView,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 10 * ui, vertical: 10 * ui),
-        child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+        child: icon == null
+            ? Text(label, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600))
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: Colors.white, size: 18 * ui),
+                  SizedBox(width: 5 * ui),
+                  Text(label, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+                ],
+              ),
       ),
     );
   }
@@ -1548,7 +1559,7 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
       );
     }
     await _showChromeListSheet(
-      title: '清晰度',
+      title: '画质',
       subtitle: '换档后按当前进度重开这一集',
       children: rows,
     );
@@ -2520,10 +2531,11 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                         Container(width: 1, height: 26, color: const Color(0x4DFFFFFF)),
                                         const SizedBox(width: 8),
                                       ],
-                                      // 清晰度：与 FMTV 一致，只在来源给多档时出现，显示档位名（原画/1080P…）。
+                                      // 画质：与 b18 一致，只在来源给多档时出现，带 HD 小图标。
                                       if (widget.qualities.length > 1) ...[
                                         _TextAct(
-                                          label: '清晰度 ${widget.qualities[widget.qualityIdx.clamp(0, widget.qualities.length - 1)]}',
+                                          label: '画质 ${widget.qualities[widget.qualityIdx.clamp(0, widget.qualities.length - 1)]}',
+                                          icon: Icons.hd_outlined,
                                           scrollIntoView: true,
                                           focusNode: _iconNodes.of('quality'),
                                           onTap: () => unawaited(_showQualitySheet()),
