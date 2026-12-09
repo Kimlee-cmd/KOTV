@@ -1761,15 +1761,23 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     return int.tryParse(m.group(1) ?? '') ?? -1;
   }
 
-  /// 换清晰度档：清播放缓存后按当前进度重开这一集（引擎按 qual 重解析）。
+  /// 换清晰度档：清播放缓存后按 qual 重解析，但**接续当前播放进度**（不从头重开）。
   void _selectQuality(int i) {
-    if (i < 0 || i >= _qualNames.length || i == _qualIdx) return;
+    if (i < 0 || i >= _qualNames.length) return;
+    final posMs = _playback.position.inMilliseconds;
+    final durMs = _playback.duration.inMilliseconds;
+    // 末尾几秒换档会立刻触发片尾跳集，退 5s 保底。
+    final resumeMs = (durMs > 5000 && posMs > durMs - 5000) ? durMs - 5000 : posMs;
     setState(() {
       _qualIdx = i;
       _qualPicked = true;
     });
     _nextPlayCache.clear();
-    if (_epIdx >= 0) unawaited(_playAt(_epIdx));
+    if (_epIdx >= 0) {
+      // _playAt 起播时读 _reopenAtMs 作为 startAt，换档后停在原进度。
+      _reopenAtMs = resumeMs > 0 ? resumeMs : 0;
+      unawaited(_playAt(_epIdx));
+    }
   }
 
   /// 换线路：立刻切列表并按集名保留当前集。
