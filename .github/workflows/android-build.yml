@@ -9,6 +9,10 @@ on:
         description: '只出界面预览包（强制电视布局，允许跳过引擎看排版）'
         type: boolean
         default: false
+      emu_x64:
+        description: '出 x86_64 模拟器包（只含 x86_64，不带 libmpv，强制电视布局）'
+        type: boolean
+        default: false
   push:
     branches: [restore-sidecar, main, master]
     paths:
@@ -52,7 +56,9 @@ jobs:
       KOTV_TARGET_SDK: "28"
       CHAQUOPY_BUILD_PYTHON: python3.10
       # 手动触发时勾选 ui_preview 才置 1；普通 push 永远是 0（正式包行为不变）。
-      KOTV_UI_PREVIEW: ${{ github.event.inputs.ui_preview == 'true' && '1' || '0' }}
+      KOTV_UI_PREVIEW: ${{ (github.event.inputs.ui_preview == 'true' || github.event.inputs.emu_x64 == 'true') && '1' || '0' }}
+      # 勾选 emu_x64 → 只出 x86_64 模拟器包（预览包同名规则，带 -preview 后缀）。
+      KOTV_EMU_X64: ${{ github.event.inputs.emu_x64 == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -170,7 +176,8 @@ jobs:
           path: |
             dist/KO影视-*-aarch64.apk
             dist/KO影视-*-armv7.apk
-            dist/KO影视-*-preview.apk
+            dist/KO影视-*-aarch64-preview.apk
+            dist/KO影视-*-x86_64-preview.apk
           if-no-files-found: error
 
   release:
@@ -188,9 +195,10 @@ jobs:
           tag_name: ${{ needs.version.outputs.tag }}
           name: KO影视 ${{ needs.version.outputs.tag }} (Android TV/phone)
           body: |
-            自动构建的 Android 双架构包（arm64 优先给电视/新手机）。
+            自动构建的 Android 包（arm64 优先给电视/新手机）。
             - `KO影视-*-aarch64.apk`：arm64-v8a
             - `KO影视-*-armv7.apk`：armeabi-v7a
+            - `KO影视-*-x86_64-preview.apk`：x86_64 模拟器预览包（强制电视布局，不带 libmpv，播放走 Exo）
             构建提交：${{ github.sha }}
           files: dist/*
           draft: false

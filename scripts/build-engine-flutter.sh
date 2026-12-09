@@ -47,6 +47,11 @@ build_android_abi() {
       goarch=arm
       goarm=7
       ;;
+    x86_64)
+      # 只给模拟器预览包用（真机铁定是 arm）。NDK 的 x86_64 三元组与 Go amd64 对应。
+      cc="$prebuilt/bin/x86_64-linux-android${api}-clang"
+      goarch=amd64
+      ;;
     *)
       echo "unsupported abi: $abi" >&2
       exit 1
@@ -96,8 +101,13 @@ case "$TARGET" in
     resolve_ndk
     build_android_abi armeabi-v7a
     ;;
+  android-x86_64|android-emu)
+    # 模拟器预览：Android/amd64 引擎，供 x86_64 AVD 上的 UI 走查。
+    resolve_ndk
+    build_android_abi x86_64
+    ;;
   *)
-    echo "usage: $0 [host|android|android-arm64|android-arm]" >&2
+    echo "usage: $0 [host|android|android-arm64|android-arm|android-x86_64]" >&2
     exit 1
     ;;
 esac

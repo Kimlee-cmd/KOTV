@@ -338,6 +338,11 @@ afterEvaluate {
         tasks.matching { it.name == mergeName }.configureEach { task ->
             task.doLast {
                 kotvAbiFilters.each { abi ->
+                    // x86_64 模拟器包不抽 media3 mpvplayer / decoder-ffmpeg（AAR 无此架构），
+                    // 播放走 Exo；缺这几个 so 属正常，别把构建拦下来。
+                    if (abi == "x86_64") {
+                        return
+                    }
                     kotvMpvMergeOverlay.each { so ->
                         def src = file("src/main/jniLibs/${abi}/${so}")
                         if (!src.exists() || src.length() == 0L) {

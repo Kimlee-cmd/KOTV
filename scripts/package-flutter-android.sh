@@ -23,13 +23,24 @@ echo "==> version=$VERSION"
 export KOTV_TARGET_SDK="${KOTV_TARGET_SDK:-28}"
 echo "==> KOTV_TARGET_SDK=$KOTV_TARGET_SDK"
 
+# 模拟器预览包：只出 x86_64（x86_64 AVD 才装得上），不带 libmpv/ffmpeg（官方 AAR 只有 arm）。
+EMU_X64="${KOTV_EMU_X64:-0}"
+echo "==> KOTV_EMU_X64=$EMU_X64"
+
 chmod +x "$ROOT"/scripts/*.sh
 
-echo "==> build Go engine (android arm64 + armeabi-v7a)"
 (cd "$ROOT/internal/spider" && go run gen_qjsinc.go)
-"$ROOT/scripts/build-engine-flutter.sh" android
+if [[ "$EMU_X64" == "1" ]]; then
+  echo "==> build Go engine (android x86_64; 模拟器预览专用)"
+  "$ROOT/scripts/build-engine-flutter.sh" android-x86_64
+  PKG_ABIS=(x86_64)
+else
+  echo "==> build Go engine (android arm64 + armeabi-v7a)"
+  "$ROOT/scripts/build-engine-flutter.sh" android
+  PKG_ABIS=(arm64-v8a armeabi-v7a)
+fi
 
-for abi in arm64-v8a armeabi-v7a; do
+for abi in "${PKG_ABIS[@]}"; do
   SO="$ROOT/flutter/android/app/src/main/jniLibs/$abi/libkotv_engine.so"
   [[ -f "$SO" ]] || { echo "missing $SO" >&2; exit 1; }
   ENG_SZ="$(wc -c < "$SO" | tr -d ' ')"
@@ -69,11 +80,17 @@ chmod +x "$ROOT/scripts/fetch-android-exo-av3a.sh"
 chmod +x "$ROOT/scripts/build-fongmi-media3.sh"
 "$ROOT/scripts/build-fongmi-media3.sh"
 chmod +x "$ROOT/scripts/prepare-android-mpv-native.sh"
-"$ROOT/scripts/prepare-android-mpv-native.sh"
+if [[ "$EMU_X64" == "1" ]]; then
+  # media3-mpvplayer / decoder-ffmpeg 的 AAR 只有 arm64-v8a、armeabi-v7a，
+  # x86_64 模拟器包不抽这两套库；播放走 Media3 Exo，够看排版和选集。
+  echo "==> skip mpv/ffmpeg native extraction (x86_64 emulator build)"
+else
+  "$ROOT/scripts/prepare-android-mpv-native.sh"
+fi
 chmod +x "$ROOT/scripts/build-android-node-launcher.sh"
 echo "==> build Android Node launcher (libkotv_node.so + libnode.so)"
 "$ROOT/scripts/build-android-node-launcher.sh"
-for _abi in arm64-v8a armeabi-v7a; do
+for _abi in "${PKG_ABIS[@]}"; do
   for _so in libkotv_node.so libnode.so; do
     if [[ ! -f "$ROOT/flutter/android/app/src/main/jniLibs/$_abi/$_so" ]]; then
       echo "ERROR: missing jniLibs/$_abi/$_so after node launcher build" >&2
@@ -164,7 +181,9 @@ if hits:
   cp -f "$src" "$ROOT/dist/$out_name"
   "$ROOT/scripts/tidy-android-apk.sh" "$ROOT/dist/$out_name" "$abi_filter"
   ls -lh "$ROOT/dist/$out_name"
-  "$ROOT/scripts/verify-android-mpv-apk.sh" "$ROOT/dist/$out_name"
+  if [[ "$abi_filter" != "x86_64" ]]; then
+    "$ROOT/scripts/verify-android-mpv-apk.sh" "$ROOT/dist/$out_name"
+  fi
   "$ROOT/scripts/verify-android-apk-tidy.sh" "$ROOT/dist/$out_name" "$abi_filter"
   # 校验 targetSdk（须为 KOTV_TARGET_SDK，默认 28）
   if command -v aapt >/dev/null 2>&1 || [[ -n "${ANDROID_HOME:-}" ]]; then
@@ -187,10 +206,14 @@ if hits:
   fi
 }
 
-# 预览包只出 arm64（模拟器/手机看界面用），正式包照旧双架构。
-build_one_abi "arm64-v8a" "android-arm64" "KO影视-${VERSION}-aarch64.apk"
-if [[ "${KOTV_UI_PREVIEW:-0}" != "1" ]]; then
-  build_one_abi "armeabi-v7a" "android-arm" "KO影视-${VERSION}-armv7.apk"
+# 模拟器包只出 x86_64；预览包只出 arm64（模拟器/手机看界面用）；正式包照旧双架构。
+if [[ "$EMU_X64" == "1" ]]; then
+  build_one_abi "x86_64" "android-x64" "KO影视-${VERSION}-x86_64.apk"
+else
+  build_one_abi "arm64-v8a" "android-arm64" "KO影视-${VERSION}-aarch64.apk"
+  if [[ "${KOTV_UI_PREVIEW:-0}" != "1" ]]; then
+    build_one_abi "armeabi-v7a" "android-arm" "KO影视-${VERSION}-armv7.apk"
+  fi
 fi
 
 echo "==> done:"

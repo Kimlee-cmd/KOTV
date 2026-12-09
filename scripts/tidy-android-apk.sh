@@ -21,7 +21,7 @@ trap 'rm -rf "$WORK"' EXIT
 python3 - "$APK" "$WANT" "$WORK/unsigned.apk" "$CHECK" <<'PY'
 import re, sys, zipfile
 apk, want, out, check_only = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
-if want not in ("arm64-v8a", "armeabi-v7a"):
+if want not in ("arm64-v8a", "armeabi-v7a", "x86_64"):
     sys.exit(f"ERROR: unexpected ABI {want}")
 others = [a for a in ("arm64-v8a", "armeabi-v7a", "x86", "x86_64") if a != want]
 # 整段目录。删掉里面的文件后，目录本身也不再写入。
