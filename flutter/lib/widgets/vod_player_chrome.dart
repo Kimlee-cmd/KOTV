@@ -1538,7 +1538,26 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
     return t.length > 5 ? '${t.substring(0, 5)}…' : t;
   }
 
-  /// 画质 = 当前站点的播放线路。换线路后由父页按集名保留当前集续播。
+  /// 实测分辨率 → 档位文字（4K / 1440P / 1080P / 720P…）。高度未知返回空串。
+  String _tierOf(int h) {
+    if (h <= 0) return '';
+    if (h >= 2000) return '4K';
+    if (h >= 1400) return '1440P';
+    if (h >= 1000) return '1080P';
+    if (h >= 700) return '720P';
+    if (h >= 500) return '540P';
+    return '${h}P';
+  }
+
+  /// 每条线路播过一次后就记住它实际解出来的高度，弹层里直接标档位。
+  final Map<String, int> _flagHeights = <String, int>{};
+
+  String _flagTier(int i) {
+    if (i < 0 || i >= widget.flags.length) return '';
+    return _tierOf(_flagHeights[widget.flags[i].flag] ?? 0);
+  }
+
+  /// 画质 = 当前站点的播放线路；胶囊显示实测分辨率，弹层里列各线路的实测档位。
   Future<void> _showFlagSheet() async {
     widget.onBump();
     if (widget.flags.isEmpty) return;
@@ -1546,10 +1565,12 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
     for (var i = 0; i < widget.flags.length; i++) {
       final f = widget.flags[i];
       final sel = i == widget.flagIdx;
+      final tier = _flagTier(i);
+      final tag = _flagShort(f.show);
       rows.add(
         _chromeSelectRow(
           icon: Icons.hd_outlined,
-          label: f.show.isEmpty ? f.flag : f.show,
+          label: tier.isEmpty ? '$tag（未测）' : '$tier · $tag',
           selected: sel,
           onTap: () {
             Navigator.pop(context);
@@ -1559,8 +1580,8 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
       );
     }
     await _showChromeListSheet(
-      title: '画质',
-      subtitle: '每条线路就是一档清晰度，切换后从当前集继续播',
+      title: '清晰度',
+      subtitle: '每条线路就是一档；档位是该线路实测分辨率，播过才知道',
       children: rows,
     );
   }
@@ -2352,6 +2373,11 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
     final w = widget.player.width;
     final h = widget.player.height;
     final res = '[ $w x $h ]';
+    // 记住当前线路实测出来的高度，供「清晰度」胶囊和弹层标档位。
+    if (widget.flags.isNotEmpty && h > 0) {
+      final f = widget.flags[widget.flagIdx.clamp(0, widget.flags.length - 1)];
+      _flagHeights[f.flag] = h;
+    }
     final land = KotvLayout.isLandscapeCompact(context);
     final titleSize = land ? 16.0 : 22.0;
     final clockSize = land ? 20.0 : 32.0;
@@ -2532,10 +2558,10 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                         Container(width: 1, height: 26, color: const Color(0x4DFFFFFF)),
                                         const SizedBox(width: 8),
                                       ],
-                                      // 画质：放在上下集前面，点开列当前站点全部线路，选中即换档续播。
-                                      if (widget.flags.length > 1) ...[
+                                      // 清晰度：放在上下集前面。显示当前实测档位，点开换线路。
+                                      if (widget.flags.isNotEmpty) ...[
                                         _TextAct(
-                                          label: '画质 ${_flagShort(widget.flags[widget.flagIdx.clamp(0, widget.flags.length - 1)].show)}',
+                                          label: '清晰度 ${_flagTier(widget.flagIdx).isEmpty ? '—' : _flagTier(widget.flagIdx)}',
                                           scrollIntoView: true,
                                           focusNode: _iconNodes.of('flag'),
                                           onTap: () => unawaited(_showFlagSheet()),
