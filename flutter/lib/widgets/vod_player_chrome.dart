@@ -2475,6 +2475,16 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                   scrollDirection: Axis.horizontal,
                                   child: Row(
                                     children: [
+                                      // 选集固定最左：遥控左移一格就到，不用横穿整条底栏。
+                                      if (widget.episodes.isNotEmpty) ...[
+                                        _TextAct(label: '选集', scrollIntoView: true, focusNode: _iconNodes.of('episodes'), onTap: () {
+                                          openEpisodes();
+                                          widget.onBump();
+                                        }),
+                                        const SizedBox(width: 6),
+                                        Container(width: 1, height: 26, color: const Color(0x4DFFFFFF)),
+                                        const SizedBox(width: 8),
+                                      ],
                                       _IconAct(icon: Icons.skip_previous, tip: '上一集', size: land ? 32.0 : 40.0, scrollIntoView: true, focusNode: _iconNodes.of('prev'), onTap: () {
                                         widget.onPrev?.call();
                                         widget.onBump();
@@ -2635,11 +2645,6 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                       Container(width: 1, height: 26, color: const Color(0x4DFFFFFF)),
                                       const SizedBox(width: 4),
                                       _TextAct(label: '更多', onTap: _showMore, scrollIntoView: true, focusNode: _iconNodes.of('more')),
-                                      if (widget.episodes.isNotEmpty)
-                                        _TextAct(label: '选集', scrollIntoView: true, focusNode: _iconNodes.of('episodes'), onTap: () {
-                                          openEpisodes();
-                                          widget.onBump();
-                                        }),
                                     ],
                                   ),
                                 ),
