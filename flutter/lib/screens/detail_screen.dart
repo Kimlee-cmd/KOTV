@@ -244,6 +244,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
   final ValueNotifier<double> _fsSwipeDy = ValueNotifier<double>(0);
   /// 详情内嵌：菜单键弹出后播停键自动获焦。
   bool _chromeRemoteFocus = false;
+  /// 内嵌小屏整块播放器的焦点节点（遥控焦点落在这块，不进控件条）。
+  final FocusNode _videoPaneFocus = FocusNode(debugLabel: 'detail_video_pane');
   int _epPage = 0;
   bool _reversed = false;
   /// 起播续播 seek（毫秒）；仅当目标集 remarks/flag 与历史一致时并入 startAt。
@@ -1380,6 +1382,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     _stopBtProgressPoll();
     _danmakuItems.dispose();
     _fsSwipeDy.dispose();
+    _videoPaneFocus.dispose();
     // 正常路径已在 [_stopHard] 里 await release+dispose，引擎引用已清空。
     // 异常路径：先调度 release（清 mdk），再摘引用；与 [_stopHard] 同序意图。
     if (!_stoppedHard) {
@@ -3842,11 +3845,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
       return KeyEventResult.ignored;
     }
 
-    // —— 底栏未获焦 ——
-    // 菜单/上下 → 亮底栏；左右 → seek（勿再用左右「调菜单」）。
+    // 焦点在整块播放器上（焦点框包住小屏）：左右只拖进度，OK 只管播停；
+    // 小屏不再把遥控焦点推进下面那排播放控件，避免光标跑到图标里。
     if (isDown && (kotvIsMenuKey(key) || kotvIsUpKey(key) || kotvIsDownKey(key))) {
-      setState(() => _chromeRemoteFocus = true);
-      return KeyEventResult.handled;
+      // 上下/菜单交给全局遍历（去选集、来源、动作行），不在此拦。
+      return KeyEventResult.ignored;
     }
     if (kotvIsLeftKey(key) || kotvIsMediaRewind(key)) {
       seekBy(const Duration(seconds: -10));
@@ -4094,7 +4097,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     );
 
     Widget videoPane({required bool expand}) {
-      return Container(
+      final pane = Container(
         decoration: BoxDecoration(
           color: const Color(0xEE0A0A12),
           borderRadius: BorderRadius.circular(14),
@@ -4102,22 +4105,42 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
         padding: const EdgeInsets.all(8),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(10),
-          // 画面 ExcludeFocus + 原生 PlatformView 关焦点；控件靠 TvFocus 参与全局遍历。
+          // 画面 ExcludeFocus + 原生 PlatformView 关焦点；小屏时整块播放器只占一个焦点，
+          // 遥控焦点落在整块上（OK 播停/左右拖进度），不进下面这排控件图标。
           child: expand
               ? Column(
                   children: [
                     Expanded(child: _videoStage(interactive: true)),
-                    if (_playUrl.isNotEmpty) _inlineChrome(),
+                    if (_playUrl.isNotEmpty) ExcludeFocus(child: _inlineChrome()),
                   ],
                 )
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     AspectRatio(aspectRatio: 16 / 9, child: _videoStage(interactive: true)),
-                    if (_playUrl.isNotEmpty) _inlineChrome(),
+                    if (_playUrl.isNotEmpty) ExcludeFocus(child: _inlineChrome()),
                   ],
                 ),
         ),
+      );
+      // 整块播放器是一个焦点框：遥控器移到这里亮一圈框，不往里钻进播放控件。
+      return TvFocus(
+        focusNode: _videoPaneFocus,
+        borderRadius: 14,
+        scrollIntoView: true,
+        onPressed: () {
+          if (_playUrl.isEmpty) {
+            if (_epIdx >= 0) {
+              unawaited(_playAt(_epIdx, fullscreen: true));
+            } else if (eps.isNotEmpty) {
+              unawaited(_playAt(0, fullscreen: true));
+            }
+            return;
+          }
+          unawaited(_playback.playOrPause());
+          setState(() {});
+        },
+        child: pane,
       );
     }
 
