@@ -84,14 +84,6 @@ class LiveCatchupChrome extends StatefulWidget {
 }
 
 class _LiveCatchupChromeState extends State<LiveCatchupChrome> {
-  final FocusNode _seekFocus = FocusNode(debugLabel: 'live_catchup_seek');
-
-  @override
-  void dispose() {
-    _seekFocus.dispose();
-    super.dispose();
-  }
-
   void _tap(VoidCallback? action) {
     action?.call();
     widget.onBump?.call();
@@ -212,8 +204,7 @@ class _LiveCatchupChromeState extends State<LiveCatchupChrome> {
                       ? null
                       : (n) => widget.onPersistSetting!('playerVolume', '$n'),
                 ),
-              ],
-            ),
+              ],            ),
             if (widget.showSeek)
               StreamBuilder<Duration>(
                 stream: player.positionStream,
@@ -224,7 +215,6 @@ class _LiveCatchupChromeState extends State<LiveCatchupChrome> {
                   return KotvSeekSlider(
                     player: player,
                     maxMs: total,
-                    focusNode: _seekFocus,
                     secondaryMs: () {
                       if (total <= 0) return 0.0;
                       final p = pos.inMilliseconds.toDouble().clamp(0.0, total);

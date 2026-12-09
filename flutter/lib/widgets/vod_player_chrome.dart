@@ -24,7 +24,7 @@ import 'kotv_step_slider.dart';
 import 'h_scroll.dart';
 import 'fullscreen_expand_button.dart';
 import 'seek_slider.dart';
-import 'volume_control.dart';
+import 'marquee_text.dart';
 
 /// 上下键只移动焦点。Material [Slider] 在传统导航里会把上下键当成改值。
 Widget _directionalNav(BuildContext context, Widget child) {
@@ -351,14 +351,6 @@ class VodInlineControls extends StatefulWidget {
 }
 
 class _VodInlineControlsState extends State<VodInlineControls> {
-  final FocusNode _seekFocus = FocusNode(debugLabel: 'vod_inline_seek');
-
-  @override
-  void dispose() {
-    _seekFocus.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final player = widget.player;
@@ -373,7 +365,6 @@ class _VodInlineControlsState extends State<VodInlineControls> {
           final narrow = widget.miniActive || constraints.maxWidth < 480;
           final ui = LayoutScale.grow(context);
           final iconSize = narrow ? 32.0 : 40.0;
-          final volW = narrow ? 72.0 : 110.0;
           return Padding(
             padding: EdgeInsets.fromLTRB((narrow ? 4 : 8) * ui, (narrow ? 2 : 6) * ui, (narrow ? 4 : 8) * ui, (narrow ? 2 : 6) * ui),
             child: Column(
@@ -442,15 +433,6 @@ class _VodInlineControlsState extends State<VodInlineControls> {
                         },
                       ),
                     ),
-                    KotvVolumeControl(
-                      player: player,
-                      iconSize: iconSize,
-                      sliderWidth: volW,
-                      compact: narrow,
-                      onPersist: widget.onPersistSetting == null
-                          ? null
-                          : (n) => widget.onPersistSetting!('playerVolume', '$n'),
-                    ),
                   ],
                 ),
                 StreamBuilder<Duration>(
@@ -462,7 +444,6 @@ class _VodInlineControlsState extends State<VodInlineControls> {
                     return KotvSeekSlider(
                       player: player,
                       maxMs: total,
-                      focusNode: _seekFocus,
                       secondaryMs: _sliderBuffered(player, total),
                       theme: _sliderTheme(context),
                     );
@@ -805,7 +786,6 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
   DateTime _now = DateTime.now();
   final KotvJumpController _epScroll = KotvJumpController();
   final FocusNode _playFocus = FocusNode(debugLabel: 'vod_fs_play');
-  final FocusNode _seekFocus = FocusNode(debugLabel: 'vod_fs_seek');
   final KotvFocusBag _epNodes = KotvFocusBag();
   final KotvFocusBag _iconNodes = KotvFocusBag();
   static const double _epItemExtent = 48;
@@ -953,7 +933,6 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
     _sleepTimer?.cancel();
     _epScroll.dispose();
     _playFocus.dispose();
-    _seekFocus.dispose();
     _epNodes.dispose();
     _iconNodes.dispose();
     super.dispose();
@@ -965,6 +944,9 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
   void focusPlayControl() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _epOpen) return;
+      // 底栏内已有控件持焦时不要抢回播放键，否则方向键刚移过去就被「回弹」。
+      final p = FocusManager.instance.primaryFocus;
+      if (p != null && p.context?.findAncestorStateOfType<VodFullscreenChromeState>() == this) return;
       _playFocus.requestFocus();
     });
   }
@@ -2399,10 +2381,9 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          KotvMarqueeText(
                             widget.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            active: widget.visible,
                             style: TextStyle(color: Colors.white, fontSize: titleSize, fontWeight: FontWeight.w700),
                           ),
                           Text(res, style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: land ? 11 : 14)),
@@ -2469,7 +2450,6 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                   secondaryMs: _sliderBuffered(widget.player, total),
                                   theme: _sliderTheme(context),
                                   onInteraction: widget.onBump,
-                                  focusNode: _seekFocus,
                                 ),
                               ),
                               SizedBox(
@@ -2665,14 +2645,6 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                 ),
                               ),
                               const SizedBox(width: 10),
-                              KotvVolumeControl(
-                                player: widget.player,
-                                iconSize: land ? 32.0 : 40.0,
-                                sliderWidth: 140,
-                                compact: land,
-                                onEngage: widget.onBump,
-                                onPersist: (n) => _persist('playerVolume', '$n'),
-                              ),
                             ],
                           );
                         },
@@ -2769,10 +2741,9 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                         padding: const EdgeInsets.symmetric(horizontal: 14),
                                         child: Align(
                                           alignment: Alignment.centerLeft,
-                                          child: Text(
+                                          child: KotvMarqueeText(
                                             widget.episodes[i],
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                            active: sel,
                                             style: TextStyle(
                                               color: Colors.white.withOpacity(sel ? 1 : 0.9),
                                               fontSize: kotvIsDesktop() ? 15 : 14,

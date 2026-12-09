@@ -224,6 +224,12 @@ class DetailFullscreenPageState extends State<DetailFullscreenPage>
   Animation<double>? _swipeTween;
   String? _swipeHint;
   DateTime? _lastSwipeAt;
+
+  /// 遥控左右键「按住拖动」进度：按住期间累积目标，松键才最终 seek。
+  Duration? _seekHoldTarget;
+  int _seekHoldDir = 0;
+  DateTime? _seekHoldCommitAt;
+  static const Duration _seekHoldStep = Duration(seconds: 10);
   bool _forcedLandscape = false;
   bool _showForceLandscape = false;
 
@@ -756,7 +762,72 @@ class DetailFullscreenPageState extends State<DetailFullscreenPage>
     widget.playback.seek(next.isNegative ? Duration.zero : next);
   }
 
+  Duration _clampSeek(Duration v) {
+    if (v.isNegative) return Duration.zero;
+    final total = widget.playback.duration;
+    if (total > Duration.zero && v > total) return total;
+    return v;
+  }
+
+  String _fmtDur(Duration d) {
+    final h = d.inHours;
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return h > 0 ? '$h:$m:$s' : '$m:$s';
+  }
+
+  void _paintSeekHold() {
+    final t = _seekHoldTarget;
+    if (t == null) return;
+    _flashSwipeHint('${_seekHoldDir > 0 ? '快进' : '快退'}  ${_fmtDur(t)} / ${_fmtDur(widget.playback.duration)}');
+  }
+
+  /// 第一下按下就起手：立刻 seek 一次，画面马上跟手。
+  void _beginSeekHold(bool forward) {
+    _seekHoldDir = forward ? 1 : -1;
+    _seekHoldTarget = _clampSeek(widget.playback.position + _seekHoldStep * _seekHoldDir);
+    _seekHoldCommitAt = DateTime.now();
+    _paintSeekHold();
+    widget.playback.seek(_seekHoldTarget!);
+  }
+
+  /// 继续按住：累积目标；真正 seek 按 300ms 节流，避免重复键把播放器拖死。
+  void _stepSeekHold(bool forward) {
+    final target = _seekHoldTarget;
+    if (target == null || _seekHoldDir == 0) {
+      _beginSeekHold(forward);
+      return;
+    }
+    _seekHoldTarget = _clampSeek(target + _seekHoldStep * _seekHoldDir);
+    _paintSeekHold();
+    final now = DateTime.now();
+    final last = _seekHoldCommitAt;
+    if (last == null || now.difference(last) >= const Duration(milliseconds: 300)) {
+      _seekHoldCommitAt = now;
+      widget.playback.seek(_seekHoldTarget!);
+    }
+  }
+
+  void _endSeekHold() {
+    final target = _seekHoldTarget;
+    if (target == null) return;
+    _seekHoldTarget = null;
+    _seekHoldDir = 0;
+    _seekHoldCommitAt = null;
+    widget.playback.seek(target);
+    if (mounted) setState(() => _swipeHint = null);
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // 松键提交拖动：必须在 isDown/isRepeat 判定之前拦掉。
+    if (event is KeyUpEvent) {
+      if (_seekHoldTarget != null &&
+          (kotvIsLeftKey(event.logicalKey) || kotvIsRightKey(event.logicalKey))) {
+        _endSeekHold();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     final isDown = event is KeyDownEvent;
     final isRepeat = event is KeyRepeatEvent;
     if (!isDown && !isRepeat) return KeyEventResult.ignored;
@@ -835,11 +906,21 @@ class DetailFullscreenPageState extends State<DetailFullscreenPage>
       _toggleEpisodes();
       return KeyEventResult.handled;
     }
-    if (kotvIsLeftKey(key) || kotvIsMediaRewind(key)) {
+    if (kotvIsLeftKey(key) || kotvIsRightKey(key)) {
+      // 控件全隐：左右键按住即连续拖动，松键提交（更接近拖进度条的手感）。
+      final forward = kotvIsRightKey(key);
+      if (isDown) {
+        _beginSeekHold(forward);
+      } else {
+        _stepSeekHold(forward);
+      }
+      return KeyEventResult.handled;
+    }
+    if (kotvIsMediaRewind(key)) {
       _seekByRemote(const Duration(seconds: -10));
       return KeyEventResult.handled;
     }
-    if (kotvIsRightKey(key) || kotvIsMediaFastForward(key)) {
+    if (kotvIsMediaFastForward(key)) {
       _seekByRemote(const Duration(seconds: 10));
       return KeyEventResult.handled;
     }
@@ -1232,3 +1313,4 @@ class DetailFullscreenPageState extends State<DetailFullscreenPage>
     );
   }
 }
+

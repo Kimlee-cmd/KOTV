@@ -1,11 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../player/kotv_playback.dart';
-import '../player/tv_remote_keys.dart';
-import '../theme/kotv_palette.dart';
 import '../theme/kotv_theme.dart';
 
 /// 进度条：拖动只改 UI，松手才 [KotvPlayback.seek]。
@@ -14,7 +11,8 @@ import '../theme/kotv_theme.dart';
 /// 钉住清除必须听 [KotvPlayback.positionStream]：桌面 MPV（MediaKit）不因
 /// position 调 [ChangeNotifier.notifyListeners]。
 ///
-/// 遥控：获焦高亮；左右步进 seek；上下 [FocusNode.focusInDirection]。
+/// 遥控：本控件不再参与焦点（不绘制焦点光标）；左右键 seek 由全屏宿主统一
+/// 处理成长按连续拖动，这里只负责显示与指针拖拽。
 class KotvSeekSlider extends StatefulWidget {
   const KotvSeekSlider({
     super.key,
@@ -24,7 +22,6 @@ class KotvSeekSlider extends StatefulWidget {
     this.enabled = true,
     this.onInteraction,
     this.theme,
-    this.focusNode,
   });
 
   final KotvPlayback player;
@@ -33,28 +30,19 @@ class KotvSeekSlider extends StatefulWidget {
   final bool enabled;
   final VoidCallback? onInteraction;
   final SliderThemeData? theme;
-  final FocusNode? focusNode;
 
   @override
   State<KotvSeekSlider> createState() => _KotvSeekSliderState();
 }
 
-class _KotvSeekSliderState extends State<KotvSeekSlider> with KotvKeyHighlightState {
+class _KotvSeekSliderState extends State<KotvSeekSlider> {
   double? _scrubMs;
   double? _pendingSeekMs;
   StreamSubscription<Duration>? _posSub;
-  FocusNode? _ownedFocus;
-  bool _highlight = false;
-
-  FocusNode get _focus => widget.focusNode ?? _ownedFocus!;
 
   @override
   void initState() {
     super.initState();
-    if (widget.focusNode == null) {
-      _ownedFocus = FocusNode(debugLabel: 'kotv_seek');
-    }
-    _focus.onKeyEvent = _onKey;
     _wirePosition(widget.player);
   }
 
@@ -67,24 +55,11 @@ class _KotvSeekSliderState extends State<KotvSeekSlider> with KotvKeyHighlightSt
       _scrubMs = null;
       _pendingSeekMs = null;
     }
-    if (oldWidget.focusNode != widget.focusNode) {
-      oldWidget.focusNode?.onKeyEvent = null;
-      _ownedFocus?.onKeyEvent = null;
-      if (widget.focusNode == null) {
-        _ownedFocus ??= FocusNode(debugLabel: 'kotv_seek');
-      } else if (_ownedFocus != null) {
-        _ownedFocus!.dispose();
-        _ownedFocus = null;
-      }
-      _focus.onKeyEvent = _onKey;
-    }
   }
 
   @override
   void dispose() {
     _unwirePosition();
-    _focus.onKeyEvent = null;
-    _ownedFocus?.dispose();
     super.dispose();
   }
 
@@ -112,51 +87,12 @@ class _KotvSeekSliderState extends State<KotvSeekSlider> with KotvKeyHighlightSt
     return (_scrubMs ?? _pendingSeekMs ?? live).clamp(0.0, _max);
   }
 
-  void _seekTo(double ms) {
-    final v = ms.clamp(0.0, _max);
-    setState(() {
-      _scrubMs = null;
-      _pendingSeekMs = v;
-    });
-    widget.player.seek(Duration(milliseconds: v.round()));
-    widget.onInteraction?.call();
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (!widget.enabled) return KeyEventResult.ignored;
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final key = event.logicalKey;
-    final max = _max;
-    final cur = _value;
-
-    if (kotvIsLeftKey(key) || kotvIsRightKey(key)) {
-      final forward = kotvIsRightKey(key);
-      final step = event is KeyRepeatEvent
-          ? (max * 0.01).clamp(1000.0, 5000.0)
-          : (max * 0.02).clamp(5000.0, 15000.0);
-      _seekTo(cur + (forward ? step : -step));
-      return KeyEventResult.handled;
-    }
-    if (kotvIsUpKey(key)) {
-      return node.focusInDirection(TraversalDirection.up) ? KeyEventResult.handled : KeyEventResult.ignored;
-    }
-    if (kotvIsDownKey(key)) {
-      return node.focusInDirection(TraversalDirection.down) ? KeyEventResult.handled : KeyEventResult.ignored;
-    }
-    return KeyEventResult.ignored;
-  }
-
   @override
   Widget build(BuildContext context) {
     final max = _max;
     final value = _value;
     final live = widget.player.position.inMilliseconds.toDouble().clamp(0.0, max);
     final secondary = (widget.secondaryMs ?? live).clamp(0.0, max);
-    final pal = KotvPalette.of(context);
-    final ring = kotvFocusRingColor(pal, onDarkSurface: true);
-    final ringWidth = pal.light ? 3.0 : 2.0;
 
     final slider = ExcludeFocus(
       child: Slider(
@@ -206,26 +142,14 @@ class _KotvSeekSliderState extends State<KotvSeekSlider> with KotvKeyHighlightSt
             child: slider,
           );
 
-    return FocusableActionDetector(
-      focusNode: _focus,
-      onShowFocusHighlight: (v) {
-        if (_highlight == v) return;
-        setState(() => _highlight = v);
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
+    // skipTraversal + canRequestFocus=false：遥控焦点不会落到进度条上，
+    // 因此不会出现「光标高亮/回弹」；左右键统一由全屏宿主做连续 seek。
+    return Focus(
+      skipTraversal: true,
+      canRequestFocus: false,
+      descendantsAreFocusable: false,
+      child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: kotvRing(_highlight) ? ring.withOpacity(0.18) : null,
-          border: Border.all(
-            color: kotvRing(_highlight) ? ring : Colors.transparent,
-            width: kotvRing(_highlight) ? ringWidth : 0,
-          ),
-          boxShadow: kotvRing(_highlight)
-              ? [BoxShadow(color: ring.withOpacity(0.45), blurRadius: 10, spreadRadius: 0)]
-              : null,
-        ),
         child: themed,
       ),
     );
