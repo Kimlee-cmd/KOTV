@@ -929,30 +929,33 @@ class LibraryTopBar extends StatelessWidget {
       padding: pad,
       child: Row(
         children: [
-          AppPill(
-            label: '返回',
-            width: m.w,
-            height: m.h,
-            fontSize: m.fs,
-            onTap: onBack,
-          ),
-          SizedBox(width: land ? 6 : 10),
-          AppPill(
-            label: '搜索',
-            width: m.w,
-            height: m.h,
-            fontSize: m.fs,
-            onTap: onSearch,
-          ),
-          SizedBox(width: land ? 6 : 10),
-          AppPill(
-            label: '我的',
-            width: m.w,
-            height: m.h,
-            fontSize: m.fs,
-            onTap: onProfile,
-          ),
-          if (!compact && !land) ...[
+          // 电视端只用遥控器返回键：顶栏不再画返回/搜索/我的，省掉一排占位。
+          if (!KotvLayout.television) ...[
+            AppPill(
+              label: '返回',
+              width: m.w,
+              height: m.h,
+              fontSize: m.fs,
+              onTap: onBack,
+            ),
+            SizedBox(width: land ? 6 : 10),
+            AppPill(
+              label: '搜索',
+              width: m.w,
+              height: m.h,
+              fontSize: m.fs,
+              onTap: onSearch,
+            ),
+            SizedBox(width: land ? 6 : 10),
+            AppPill(
+              label: '我的',
+              width: m.w,
+              height: m.h,
+              fontSize: m.fs,
+              onTap: onProfile,
+            ),
+          ],
+          if (!compact && !land && !KotvLayout.television) ...[
             const SizedBox(width: 10),
             _NewsPill(onTap: onNews),
           ],
