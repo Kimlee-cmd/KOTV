@@ -2444,7 +2444,7 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                       ),
                       const SizedBox(width: 8),
                     ],
-                    _TextAct(label: '退出', onTap: widget.onExit),
+                    // 顶栏不再画「退出」：遥控器返回键即可退出全屏。
                   ],
                 ),
               ),
