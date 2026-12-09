@@ -231,6 +231,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
   bool _loading = true;
   int _flagIdx = 0;
   int _epIdx = -1;
+  /// 已点选过的集号：同一集再点一次直进全屏（遥控少一步）。-1=未挂。
+  int _epArmedEp = -1;
   /// 全屏页在父 setState 下更新；保留 GlobalKey 仅供自动切集动画。
   final GlobalKey<DetailFullscreenPageState> _fsPageKey = GlobalKey<DetailFullscreenPageState>();
   /// 抖音式上下滑：稳定视频层与全屏控件共用位移。
@@ -1019,6 +1021,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     _zw = null;
     _mkPlayer = null;
     _playUrl = '';
+    _epArmedEp = -1;
     _lastVideoPaintRect = null;
     _videoLayerRect = null;
     _bodyClipRect = null;
@@ -2204,10 +2207,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     await _loadDanmakuSource(idx, notify: true);
   }
 
-  /// 选集：未在播则起播；已选中再点则进全屏（遥控少一步）。
+  /// 选集：未在播则起播；同一集再点则进全屏（遥控少一步）。
+  /// 用 [_epArmedEp] 判定“已经点过这一集”，不用 [_playbackLive]：
+  /// 起播头一两秒还没到 READY，那时再点也算第二次，不能再重开一集。
   Future<void> _onEpisodeTap(int epIdx, {bool fullscreen = false}) async {
     if (_leaving) return;
-    if (epIdx == _epIdx && _playUrl.isNotEmpty && _playbackLive) {
+    if (!fullscreen && epIdx == _epIdx && _epArmedEp == epIdx) {
       if (!_immersiveFullscreen) await _enterFullscreen();
       return;
     }
@@ -2236,6 +2241,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     final flag = d.flags[_flagIdx.clamp(0, d.flags.length - 1)];
     final eps = _eps;
     if (epIdx < 0 || epIdx >= eps.length) return;
+    // 点了这一集：记下来，同一集再点一次就进全屏。
+    _epArmedEp = epIdx;
     final ep = eps[epIdx];
     final prevEpIdx = _epIdx;
     final prevEpName = (prevEpIdx >= 0 && prevEpIdx != epIdx) ? (_currentEpisodeName() ?? '') : '';
@@ -2356,6 +2363,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
         _clearResumeSeek();
         setState(() {
           _playUrl = '';
+          _epArmedEp = -1;
           _status = tip;
           _immersiveEpCover = false;
         });
