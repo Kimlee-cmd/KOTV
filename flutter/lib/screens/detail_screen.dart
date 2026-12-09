@@ -3264,6 +3264,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
         onSelectEp: (i) => unawaited(_onEpisodeTap(i)),
         onNext: () => unawaited(_advanceToNextEpisode(fromEnd: false)),
         onPrev: () => unawaited(_onEpisodeTap(_epIdx - 1)),
+        flags: d.flags,
+        flagIdx: _flagIdx,
+        onSelectFlag: (i) => _selectFlag(i),
         onDecodeChanged: (mode) {
           final prev = _decodeMode;
           if (mounted) {

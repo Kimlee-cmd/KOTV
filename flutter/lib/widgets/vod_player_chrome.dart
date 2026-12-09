@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/models.dart';
 import '../player/danmaku_layer.dart';
 import '../player/disc_play.dart';
 import '../player/fullscreen_mode.dart';
@@ -664,6 +665,9 @@ class VodFullscreenChrome extends StatefulWidget {
     this.onSelectEp,
     this.onNext,
     this.onPrev,
+    this.flags = const [],
+    this.flagIdx = 0,
+    this.onSelectFlag,
     this.onReplay,
     this.aspect = const AspectSpec(key: 'default', fit: BoxFit.contain),
     this.onAspectChanged,
@@ -720,6 +724,10 @@ class VodFullscreenChrome extends StatefulWidget {
   final void Function(int idx)? onSelectEp;
   final VoidCallback? onNext;
   final VoidCallback? onPrev;
+  /// 当前站点的播放线路：每条线路就是一款画质（原畫/預覽/免登…）。
+  final List<FlagLine> flags;
+  final int flagIdx;
+  final void Function(int idx)? onSelectFlag;
   final VoidCallback? onReplay;
   final AspectSpec aspect;
   final ValueChanged<AspectSpec>? onAspectChanged;
@@ -1517,6 +1525,43 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
       barrierColor: Colors.black38,
       isScrollControlled: true,
       builder: (ctx) => _chromeSheetFrame(ctx, title: title, subtitle: subtitle, children: children),
+    );
+  }
+
+  /// 画质胶囊的简写：长串线路名（夸克1免登）只留关键档位词。
+  String _flagShort(String show) {
+    const keys = <String>['4K', '原畫', '原画', '超清', '高清', '1080', '720', '預覽', '预览', '免登'];
+    for (final k in keys) {
+      if (show.contains(k)) return k == '原画' ? '原畫' : k;
+    }
+    final t = show.trim();
+    return t.length > 5 ? '${t.substring(0, 5)}…' : t;
+  }
+
+  /// 画质 = 当前站点的播放线路。换线路后由父页按集名保留当前集续播。
+  Future<void> _showFlagSheet() async {
+    widget.onBump();
+    if (widget.flags.isEmpty) return;
+    final rows = <Widget>[];
+    for (var i = 0; i < widget.flags.length; i++) {
+      final f = widget.flags[i];
+      final sel = i == widget.flagIdx;
+      rows.add(
+        _chromeSelectRow(
+          icon: Icons.hd_outlined,
+          label: f.show.isEmpty ? f.flag : f.show,
+          selected: sel,
+          onTap: () {
+            Navigator.pop(context);
+            if (!sel) widget.onSelectFlag?.call(i);
+          },
+        ),
+      );
+    }
+    await _showChromeListSheet(
+      title: '画质',
+      subtitle: '每条线路就是一档清晰度，切换后从当前集继续播',
+      children: rows,
     );
   }
 
@@ -2486,6 +2531,16 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                         const SizedBox(width: 6),
                                         Container(width: 1, height: 26, color: const Color(0x4DFFFFFF)),
                                         const SizedBox(width: 8),
+                                      ],
+                                      // 画质：放在上下集前面，点开列当前站点全部线路，选中即换档续播。
+                                      if (widget.flags.length > 1) ...[
+                                        _TextAct(
+                                          label: '画质 ${_flagShort(widget.flags[widget.flagIdx.clamp(0, widget.flags.length - 1)].show)}',
+                                          scrollIntoView: true,
+                                          focusNode: _iconNodes.of('flag'),
+                                          onTap: () => unawaited(_showFlagSheet()),
+                                        ),
+                                        const SizedBox(width: 6),
                                       ],
                                       _IconAct(icon: Icons.skip_previous, tip: '上一集', size: land ? 32.0 : 40.0, scrollIntoView: true, focusNode: _iconNodes.of('prev'), onTap: () {
                                         widget.onPrev?.call();
