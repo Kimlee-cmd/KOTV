@@ -70,6 +70,9 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
   /// 首屏 autofill 连续续页计数（触底用户滚动不计入）。
   int _autofillStreak = 0;
 
+  /// 电视端首页常驻光标：首屏把焦点落在左上角首卡，避免「进首页没有任何焦点框」。
+  final FocusNode _homeLead = FocusNode(debugLabel: 'home.lead');
+
   /// 合并并发 _reload，避免 bootstrap / epoch / 重试叠两次拉仓。
   Future<void>? _reloadFlight;
   RemoteBridge? _boundRemote;
@@ -87,13 +90,32 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
       _bootstrap();
       _attachRemoteHandlers();
     });
+    // 电视端任何时刻都要有光标：焦点整体丢了（弹层关掉、路由回退）就拉回首卡。
+    if (KotvLayout.television) {
+      FocusManager.instance.addListener(_onFocusManagerChanged);
+    }
   }
 
   @override
   void dispose() {
+    if (KotvLayout.television) {
+      FocusManager.instance.removeListener(_onFocusManagerChanged);
+    }
     _detachRemoteHandlers();
+    _homeLead.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _onFocusManagerChanged() {
+    if (!mounted) return;
+    if (FocusManager.instance.primaryFocus != null) return;
+    // 首卡还没挂到树上时不可请求，等它建好再补一次。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || FocusManager.instance.primaryFocus != null) return;
+      if (_homeLead.context == null) return;
+      _homeLead.requestFocus();
+    });
   }
 
   void _attachRemoteHandlers() {
@@ -1380,6 +1402,8 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
       required IconData icon,
       required VoidCallback onTap,
       required double h,
+      FocusNode? focusNode,
+      bool autofocus = false,
     }) {
       return FeatureCard(
         title: title,
@@ -1389,6 +1413,8 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
         icon: icon,
         height: h,
         onTap: onTap,
+        focusNode: focusNode,
+        autofocus: autofocus,
       );
     }
 
@@ -1414,6 +1440,8 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
           end: const Color(0xF2DB4F45),
           icon: Icons.replay,
           h: cardH,
+          focusNode: _homeLead,
+          autofocus: true,
           onTap: () {
             if (_history.isNotEmpty) {
               _open(_history.first, searchIfIndex: false);
@@ -1507,6 +1535,8 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
                           end: const Color(0xF24D2BB5),
                           icon: Icons.search,
                           h: cardH,
+                          focusNode: _homeLead,
+                          autofocus: true,
                           onTap: () => goKotvPage(ref, KotvPage.search),
                         )),
                         SizedBox(height: gap),

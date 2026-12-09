@@ -449,6 +449,8 @@ class FeatureCard extends StatelessWidget {
     required this.onTap,
     this.icon = Icons.star,
     this.height = 124,
+    this.focusNode,
+    this.autofocus = false,
   });
 
   final String title;
@@ -458,6 +460,9 @@ class FeatureCard extends StatelessWidget {
   final VoidCallback onTap;
   final IconData icon;
   final double? height;
+  /// 外部持有时可强制把电视端光标落在本卡（首页首卡常驻焦点）。
+  final FocusNode? focusNode;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -467,6 +472,8 @@ class FeatureCard extends StatelessWidget {
     return TvFocus(
       onPressed: onTap,
       borderRadius: radius,
+      focusNode: focusNode,
+      autofocus: autofocus,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
