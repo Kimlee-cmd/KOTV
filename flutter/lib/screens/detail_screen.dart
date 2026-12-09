@@ -3525,6 +3525,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
       if (_holdImmersiveVideoGeom) {
         setState(() => _holdImmersiveVideoGeom = false);
       }
+      // 退出大屏：光标回到当前正在播的这一集格子。
+      _focusEpisodeChip(_epIdx);
     });
   }
 

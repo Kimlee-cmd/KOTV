@@ -131,6 +131,8 @@ Future<void> main() async {
       // 预览包（--dart-define=KOTV_UI_PREVIEW=true）在模拟器/手机上也按电视布局排版。
       KotvLayout.television = tv == true || kotvUiPreview;
       if (KotvLayout.television) {
+        // 电视端光标常驻：焦点框不依赖「最近用过遥控器」才亮，进页面即显示。
+        FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
         await SystemChrome.setPreferredOrientations(const [
           DeviceOrientation.landscapeLeft,
           DeviceOrientation.landscapeRight,
