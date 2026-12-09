@@ -3869,11 +3869,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
       // 上下/菜单交给全局遍历（去选集、来源、动作行），不在此拦。
       return KeyEventResult.ignored;
     }
-    if (kotvIsLeftKey(key) || kotvIsMediaRewind(key)) {
+    // 左右键在小屏只做焦点移动（选集/按钮间切换），拖动进度留给全屏。
+    if (kotvIsMediaRewind(key)) {
       seekBy(const Duration(seconds: -10));
       return KeyEventResult.handled;
     }
-    if (kotvIsRightKey(key) || kotvIsMediaFastForward(key)) {
+    if (kotvIsMediaFastForward(key)) {
       seekBy(const Duration(seconds: 10));
       return KeyEventResult.handled;
     }
