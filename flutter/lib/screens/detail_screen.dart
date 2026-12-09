@@ -234,6 +234,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
   /// 引擎 play 回来的多档清晰度名称与当前档（只有该来源给多档时才有值）。
   List<String> _qualNames = const [];
   int _qualIdx = 0;
+  // 用户手选过档位后，以本地选中为准；引擎回包的 position 只是解析结果的默认档，不能覆盖手选。
+  bool _qualPicked = false;
   /// 已点选过的集号：同一集再点一次直进全屏（遥控少一步）。-1=未挂。
   int _epArmedEp = -1;
   /// 全屏页在父 setState 下更新；保留 GlobalKey 仅供自动切集动画。
@@ -1762,7 +1764,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
   /// 换清晰度档：清播放缓存后按当前进度重开这一集（引擎按 qual 重解析）。
   void _selectQuality(int i) {
     if (i < 0 || i >= _qualNames.length || i == _qualIdx) return;
-    setState(() => _qualIdx = i);
+    setState(() {
+      _qualIdx = i;
+      _qualPicked = true;
+    });
     _nextPlayCache.clear();
     if (_epIdx >= 0) unawaited(_playAt(_epIdx));
   }
@@ -1775,6 +1780,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     final remarks = _currentEpisodeName() ?? '';
     _qualNames = const [];
     _qualIdx = 0;
+    _qualPicked = false;
     _nextPlayCache.clear();
     _flagIdx = i;
     final eps = _eps;
@@ -2371,10 +2377,15 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
       final qPos = qNames.isEmpty
           ? 0
           : ((data['position'] as num?)?.toInt() ?? 0).clamp(0, qNames.length - 1);
-      if (mounted && (qNames.join('|') != _qualNames.join('|') || qPos != _qualIdx)) {
+      // 列表变化就刷新名字；档位下标：手选过则沿用本地选中（仅夹取到新列表范围），否则跟随引擎 position。
+      final qNamesChanged = qNames.join('|') != _qualNames.join('|');
+      final wantIdx = _qualPicked && qNames.isNotEmpty
+          ? _qualIdx.clamp(0, qNames.length - 1)
+          : qPos;
+      if (mounted && (qNamesChanged || wantIdx != _qualIdx)) {
         setState(() {
           _qualNames = qNames;
-          _qualIdx = qPos;
+          _qualIdx = wantIdx;
         });
       }
       final apiBase = ref.read(apiProvider).baseUrl;
