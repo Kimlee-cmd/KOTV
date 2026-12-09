@@ -5,7 +5,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../models/models.dart';
 import '../player/danmaku_layer.dart';
 import '../player/disc_play.dart';
 import '../player/fullscreen_mode.dart';
@@ -665,9 +664,9 @@ class VodFullscreenChrome extends StatefulWidget {
     this.onSelectEp,
     this.onNext,
     this.onPrev,
-    this.flags = const [],
-    this.flagIdx = 0,
-    this.onSelectFlag,
+    this.qualities = const [],
+    this.qualityIdx = 0,
+    this.onSelectQuality,
     this.onReplay,
     this.aspect = const AspectSpec(key: 'default', fit: BoxFit.contain),
     this.onAspectChanged,
@@ -724,10 +723,10 @@ class VodFullscreenChrome extends StatefulWidget {
   final void Function(int idx)? onSelectEp;
   final VoidCallback? onNext;
   final VoidCallback? onPrev;
-  /// 当前站点的播放线路：每条线路就是一款画质（原畫/預覽/免登…）。
-  final List<FlagLine> flags;
-  final int flagIdx;
-  final void Function(int idx)? onSelectFlag;
+  /// 引擎 play 返回的多档清晰度名称（如 原画/1080P/720P），只有来源是 url 多档时才非空。
+  final List<String> qualities;
+  final int qualityIdx;
+  final void Function(int idx)? onSelectQuality;
   final VoidCallback? onReplay;
   final AspectSpec aspect;
   final ValueChanged<AspectSpec>? onAspectChanged;
@@ -1528,64 +1527,32 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
     );
   }
 
-  /// 画质胶囊的简写：长串线路名（夸克1免登）只留关键档位词。
-  String _flagShort(String show) {
-    const keys = <String>['4K', '原畫', '原画', '超清', '高清', '1080', '720', '預覽', '预览', '免登'];
-    for (final k in keys) {
-      if (show.contains(k)) return k == '原画' ? '原畫' : k;
-    }
-    final t = show.trim();
-    return t.length > 5 ? '${t.substring(0, 5)}…' : t;
-  }
-
-  /// 实测分辨率 → 档位文字（4K / 1440P / 1080P / 720P…）。高度未知返回空串。
-  String _tierOf(int h) {
-    if (h <= 0) return '';
-    if (h >= 2000) return '4K';
-    if (h >= 1400) return '1440P';
-    if (h >= 1000) return '1080P';
-    if (h >= 700) return '720P';
-    if (h >= 500) return '540P';
-    return '${h}P';
-  }
-
-  /// 每条线路播过一次后就记住它实际解出来的高度，弹层里直接标档位。
-  final Map<String, int> _flagHeights = <String, int>{};
-
-  String _flagTier(int i) {
-    if (i < 0 || i >= widget.flags.length) return '';
-    return _tierOf(_flagHeights[widget.flags[i].flag] ?? 0);
-  }
-
-  /// 画质 = 当前站点的播放线路；胶囊显示实测分辨率，弹层里列各线路的实测档位。
-  Future<void> _showFlagSheet() async {
+  /// 清晰度 = 引擎 play 返回的 qualities.names（与 FMTV 一致：url 里带多档）。
+  Future<void> _showQualitySheet() async {
     widget.onBump();
-    if (widget.flags.isEmpty) return;
+    final names = widget.qualities;
+    if (names.length <= 1) return;
     final rows = <Widget>[];
-    for (var i = 0; i < widget.flags.length; i++) {
-      final f = widget.flags[i];
-      final sel = i == widget.flagIdx;
-      final tier = _flagTier(i);
-      final tag = _flagShort(f.show);
+    for (var i = 0; i < names.length; i++) {
+      final sel = i == widget.qualityIdx;
       rows.add(
         _chromeSelectRow(
           icon: Icons.hd_outlined,
-          label: tier.isEmpty ? '$tag（未测）' : '$tier · $tag',
+          label: names[i],
           selected: sel,
           onTap: () {
             Navigator.pop(context);
-            if (!sel) widget.onSelectFlag?.call(i);
+            if (!sel) widget.onSelectQuality?.call(i);
           },
         ),
       );
     }
     await _showChromeListSheet(
       title: '清晰度',
-      subtitle: '每条线路就是一档；档位是该线路实测分辨率，播过才知道',
+      subtitle: '换档后按当前进度重开这一集',
       children: rows,
     );
   }
-
   Future<void> _showTrackSheet({required String kind}) async {
     widget.onBump();
     final audio = kind == 'audio';
@@ -2373,11 +2340,6 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
     final w = widget.player.width;
     final h = widget.player.height;
     final res = '[ $w x $h ]';
-    // 记住当前线路实测出来的高度，供「清晰度」胶囊和弹层标档位。
-    if (widget.flags.isNotEmpty && h > 0) {
-      final f = widget.flags[widget.flagIdx.clamp(0, widget.flags.length - 1)];
-      _flagHeights[f.flag] = h;
-    }
     final land = KotvLayout.isLandscapeCompact(context);
     final titleSize = land ? 16.0 : 22.0;
     final clockSize = land ? 20.0 : 32.0;
@@ -2558,13 +2520,13 @@ class VodFullscreenChromeState extends State<VodFullscreenChrome> {
                                         Container(width: 1, height: 26, color: const Color(0x4DFFFFFF)),
                                         const SizedBox(width: 8),
                                       ],
-                                      // 清晰度：放在上下集前面。显示当前实测档位，点开换线路。
-                                      if (widget.flags.isNotEmpty) ...[
+                                      // 清晰度：与 FMTV 一致，只在来源给多档时出现，显示档位名（原画/1080P…）。
+                                      if (widget.qualities.length > 1) ...[
                                         _TextAct(
-                                          label: '清晰度 ${_flagTier(widget.flagIdx).isEmpty ? '—' : _flagTier(widget.flagIdx)}',
+                                          label: '清晰度 ${widget.qualities[widget.qualityIdx.clamp(0, widget.qualities.length - 1)]}',
                                           scrollIntoView: true,
-                                          focusNode: _iconNodes.of('flag'),
-                                          onTap: () => unawaited(_showFlagSheet()),
+                                          focusNode: _iconNodes.of('quality'),
+                                          onTap: () => unawaited(_showQualitySheet()),
                                         ),
                                         const SizedBox(width: 6),
                                       ],

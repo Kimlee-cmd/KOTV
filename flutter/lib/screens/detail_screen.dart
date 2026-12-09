@@ -231,6 +231,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
   bool _loading = true;
   int _flagIdx = 0;
   int _epIdx = -1;
+  /// 引擎 play 回来的多档清晰度名称与当前档（只有该来源给多档时才有值）。
+  List<String> _qualNames = const [];
+  int _qualIdx = 0;
   /// 已点选过的集号：同一集再点一次直进全屏（遥控少一步）。-1=未挂。
   int _epArmedEp = -1;
   /// 全屏页在父 setState 下更新；保留 GlobalKey 仅供自动切集动画。
@@ -1756,12 +1759,23 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
     return int.tryParse(m.group(1) ?? '') ?? -1;
   }
 
+  /// 换清晰度档：清播放缓存后按当前进度重开这一集（引擎按 qual 重解析）。
+  void _selectQuality(int i) {
+    if (i < 0 || i >= _qualNames.length || i == _qualIdx) return;
+    setState(() => _qualIdx = i);
+    _nextPlayCache.clear();
+    if (_epIdx >= 0) unawaited(_playAt(_epIdx));
+  }
+
   /// 换线路：立刻切列表并按集名保留当前集。
   void _selectFlag(int i, {bool autoPlay = true}) {
     final d = _detail;
     if (d == null || d.flags.isEmpty) return;
     if (i < 0 || i >= d.flags.length) return;
     final remarks = _currentEpisodeName() ?? '';
+    _qualNames = const [];
+    _qualIdx = 0;
+    _nextPlayCache.clear();
     _flagIdx = i;
     final eps = _eps;
     final idx = _matchEpisodeIndex(eps, remarks);
@@ -1929,6 +1943,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
                       site: _detailSite(),
                       id: _detailId(),
                       flag: flag,
+                      qual: _qualIdx,
                     ));
         if (stale()) return;
         final base = ref.read(apiProvider).baseUrl;
@@ -2327,6 +2342,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
               site: _detailSite(),
               id: _detailId(),
               flag: flag.flag,
+              qual: _qualIdx,
             );
       }
 
@@ -2344,6 +2360,23 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
         data = await fetchPlay();
       }
       if (serial != _playAtSerial || !mounted) return;
+      // 多清晰度：引擎 play 的 qualities.names 是档位名，position 是当前档。
+      final qnRaw = data['qualities'];
+      final qNames = (qnRaw is Map && qnRaw['names'] is List)
+          ? (qnRaw['names'] as List)
+              .map((e) => '${e ?? ''}'.trim())
+              .where((e) => e.isNotEmpty)
+              .toList(growable: false)
+          : const <String>[];
+      final qPos = qNames.isEmpty
+          ? 0
+          : ((data['position'] as num?)?.toInt() ?? 0).clamp(0, qNames.length - 1);
+      if (mounted && (qNames.join('|') != _qualNames.join('|') || qPos != _qualIdx)) {
+        setState(() {
+          _qualNames = qNames;
+          _qualIdx = qPos;
+        });
+      }
       final apiBase = ref.read(apiProvider).baseUrl;
       var playUrl = kotvRewriteEngineLocalUrl(
         '${data['url'] ?? ''}',
@@ -3264,9 +3297,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with WidgetsBinding
         onSelectEp: (i) => unawaited(_onEpisodeTap(i)),
         onNext: () => unawaited(_advanceToNextEpisode(fromEnd: false)),
         onPrev: () => unawaited(_onEpisodeTap(_epIdx - 1)),
-        flags: d.flags,
-        flagIdx: _flagIdx,
-        onSelectFlag: (i) => _selectFlag(i),
+        qualities: _qualNames,
+        qualityIdx: _qualIdx,
+        onSelectQuality: _selectQuality,
         onDecodeChanged: (mode) {
           final prev = _decodeMode;
           if (mounted) {

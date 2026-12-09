@@ -6,7 +6,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../models/models.dart';
 import '../player/danmaku_layer.dart';
 import '../player/fullscreen_mode.dart';
 import '../player/kotv_playback.dart';
@@ -35,9 +34,9 @@ class DetailFullscreenPage extends StatefulWidget {
     this.onSelectEp,
     this.onNext,
     this.onPrev,
-    this.flags = const [],
-    this.flagIdx = 0,
-    this.onSelectFlag,
+    this.qualities = const [],
+    this.qualityIdx = 0,
+    this.onSelectQuality,
     this.playUrl = '',
     this.decodeMode = 'auto',
     this.renderMode = 'surface',
@@ -123,10 +122,10 @@ class DetailFullscreenPage extends StatefulWidget {
   final void Function(int idx)? onSelectEp;
   final VoidCallback? onNext;
   final VoidCallback? onPrev;
-  /// 播放线路（= 画质档位），播控里点「画质」胶囊切换。
-  final List<FlagLine> flags;
-  final int flagIdx;
-  final void Function(int idx)? onSelectFlag;
+  /// 引擎给的多档清晰度名称（原画/1080P…），播控里点「清晰度」换档。
+  final List<String> qualities;
+  final int qualityIdx;
+  final void Function(int idx)? onSelectQuality;
   final String playUrl;
   final String decodeMode;
   final String renderMode;
@@ -1153,9 +1152,9 @@ class DetailFullscreenPageState extends State<DetailFullscreenPage>
       onSelectEp: _selectEp,
       onNext: _goNext,
       onPrev: _goPrev,
-      flags: widget.flags,
-      flagIdx: widget.flagIdx,
-      onSelectFlag: widget.onSelectFlag,
+      qualities: widget.qualities,
+      qualityIdx: widget.qualityIdx,
+      onSelectQuality: widget.onSelectQuality,
       onReplay: () {
         widget.playback.seek(Duration.zero);
         widget.playback.play();
